@@ -147,6 +147,11 @@ def prepare(job, video, labels, view, name, height=1.80, overrides=None, hand='a
         sys.exit('ERROR: this serve_reel analysis path currently supports one player track. '
                  'The CVAT parser preserves all player tracks, but multi-player selection '
                  'must be resolved explicitly before analysis; export a single-server track for now.')
+    racket_track_count = len(lab.get('racket_tracks', {}))
+    if racket_track_count > 1:
+        sys.exit('ERROR: this serve_reel analysis path currently supports one racket track. '
+                 'The CVAT parser preserves all racket tracks, but racket/player association '
+                 'must be resolved explicitly before analysis.')
     ctc = [c for c in lab['contacts'] if c[0] == 'B_contact_racket']
     if len(ctc) != 1: sys.exit('ERROR: need exactly one B_contact_racket point (the racket-ball contact frame); found %d' % len(ctc))
     tc_c = ctc[0][1]
