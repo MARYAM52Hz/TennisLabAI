@@ -58,6 +58,9 @@ def parse_cvat_xml(xml_path, total_frames):
         "contacts": [], "contact_status": [],
         "player_tracks": {}, "racket_tracks": {},
         "track_metadata": [], "source_format": "CVAT for video 1.1",
+        "source_coordinate_space": "original_image_px",
+        "legacy_coordinate_space": "original_image_px",
+        "legacy_transform": {"scale": 1.0, "horizontal_mirror": False},
     }
     first_player = first_racket = first_court = True
 
