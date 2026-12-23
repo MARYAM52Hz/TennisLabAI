@@ -1,0 +1,98 @@
+"""Regression tests for the loss-aware CVAT XML parser."""
+import os
+import tempfile
+import unittest
+
+from serve_reel.code.common.parse import parse_cvat_xml
+
+
+FIXTURE = """<?xml version="1.0"?>
+<annotations>
+  <track id="10" label="P_player_skeleton">
+    <attribute name="player_id">2</attribute>
+    <skeleton frame="0">
+      <points label="right_elbow" points="0,0" outside="0" occluded="0"/>
+      <points label="left_elbow" points="12,14" outside="0" occluded="1"/>
+    </skeleton>
+    <skeleton frame="1">
+      <points label="right_elbow" points="0,0" outside="1" occluded="0"/>
+    </skeleton>
+  </track>
+  <track id="11" label="P_player_skeleton">
+    <attribute name="player_id">1</attribute>
+    <skeleton frame="0">
+      <points label="right_elbow" points="90,90" outside="0" occluded="0"/>
+    </skeleton>
+  </track>
+  <track id="20" label="R_racket_skeleton">
+    <skeleton frame="0">
+      <points label="handle_top" points="20,30" outside="0" occluded="0"/>
+    </skeleton>
+  </track>
+  <track id="30" label="B_ball">
+    <ellipse frame="0" cx="30" cy="40" rx="3" ry="4" outside="0" occluded="0"/>
+  </track>
+  <track id="31" label="B_ball">
+    <ellipse frame="0" cx="80" cy="90" rx="3" ry="4" outside="0" occluded="0"/>
+  </track>
+  <track id="32" label="B_ball_center">
+    <points frame="0" points="30,40" outside="0" occluded="0"/>
+  </track>
+  <track id="40" label="B_contact_racket">
+    <points frame="0" points="31,40" outside="0" occluded="0"/>
+  </track>
+  <track id="50" label="R_racket_face">
+    <ellipse frame="0" cx="20" cy="25" rx="5" ry="8" rotation="12" outside="0" occluded="1"/>
+  </track>
+</annotations>
+"""
+
+
+class CvatParserTests(unittest.TestCase):
+    def parse_fixture(self, xml_text=FIXTURE, total_frames=3):
+        handle, path = tempfile.mkstemp(suffix=".xml")
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as stream:
+                stream.write(xml_text)
+            return parse_cvat_xml(path, total_frames)
+        finally:
+            if os.path.exists(path):
+                os.unlink(path)
+
+    def test_preserves_visible_occluded_outside_and_unannotated(self):
+        result = self.parse_fixture()
+        status = result["skel_status"]["right_elbow"]
+        self.assertEqual(status[0], "visible")
+        self.assertEqual(status[1], "outside")
+        self.assertEqual(status[2], "not_annotated")
+        self.assertEqual(result["skel"]["right_elbow"][0].tolist(), [0.0, 0.0])
+        self.assertEqual(result["skel_status"]["left_elbow"][0], "occluded")
+
+    def test_keeps_player_track_identity_and_attributes(self):
+        result = self.parse_fixture()
+        self.assertEqual(set(result["player_tracks"]), {"10", "11"})
+        self.assertEqual(result["player_tracks"]["10"]["attributes"]["player_id"], "2")
+        self.assertEqual(result["player_tracks"]["11"]["keypoints"]["right_elbow"][0].tolist(), [90.0, 90.0])
+        # Legacy single-player arrays intentionally expose the first track only.
+        self.assertEqual(result["skel"]["right_elbow"][0].tolist(), [0.0, 0.0])
+
+    def test_preserves_ball_center_and_selects_contact_associated_ball(self):
+        result = self.parse_fixture()
+        self.assertEqual(result["ballc"][0], [30.0, 40.0])
+        self.assertEqual(set(result["ball_tracks"]), {"30", "31"})
+        self.assertEqual(result["ball"][0][:2], (30.0, 40.0))
+
+    def test_preserves_occluded_face_and_contact_status(self):
+        result = self.parse_fixture()
+        self.assertEqual(result["face_status"][0], "occluded")
+        self.assertEqual(result["contact_status"][0]["visibility"], "visible")
+        self.assertEqual(result["contact_status"][0]["track_id"], "40")
+
+    def test_rejects_out_of_range_frame(self):
+        xml = FIXTURE.replace('frame="1"', 'frame="3"', 1)
+        with self.assertRaisesRegex(ValueError, "outside"):
+            self.parse_fixture(xml, total_frames=3)
+
+
+if __name__ == "__main__":
+    unittest.main()
