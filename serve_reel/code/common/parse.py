@@ -1,32 +1,208 @@
-"""Parse the CVAT video export (annotations.xml) -> labels.pkl (court, skeleton, racket, ball, racket face, contacts)"""
-import xml.etree.ElementTree as ET, numpy as np, pickle
-SP = __import__('os').environ['REEL_JOB']; JC = __import__('json').load(open(SP + '/job.json'))
-r=ET.parse(JC['labels_xml']).getroot(); T=JC['T_lab']
-out=dict(court={},skel={},rack={},ball={},ballc={},face={},contacts=[]); balls={}
-for t in r.findall('track'):
-    lab=t.get('label'); sk=t.findall('skeleton')
-    def per(): 
-        for s in sk:
-            f=int(s.get('frame'))
-            for p in s.findall('points'): yield f,p.get('label'),[float(v) for v in p.get('points').split(',')],int(p.get('outside')),int(p.get('occluded'))
-    if lab=='C_structured_court':
-        for f,n,p,o,oc in per():
-            if f==0: out['court'][n]=np.array(p)
-    elif lab=='P_player_skeleton':
-        for f,n,p,o,oc in per(): out['skel'].setdefault(n,np.zeros((T,2)))[f]=p
-    elif lab=='R_racket_skeleton':
-        for f,n,p,o,oc in per(): out['rack'].setdefault(n,np.zeros((T,2)))[f]=p
-    elif lab=='B_ball':
-        balls[t.get('id')]={int(e.get('frame')):(float(e.get('cx')),float(e.get('cy')),float(e.get('rx')),float(e.get('ry')),int(e.get('outside'))) for e in t.findall('ellipse')}
-    elif lab=='R_racket_face':
-        for e in t.findall('ellipse'): out['face'][int(e.get('frame'))]=(float(e.get('cx')),float(e.get('cy')),float(e.get('rx')),float(e.get('ry')),float(e.get('rotation')))
-    elif lab.startswith('B_contact'):
-        for e in t.findall('points'):
-            if e.get('outside')=='0': out['contacts'].append((lab,int(e.get('frame')),[float(v) for v in e.get('points').split(',')]))
-# the serve ball = the B_ball track that is at the labelled racket-contact point at the contact frame (a scene may contain several B_ball tracks)
-ct=[c for c in out['contacts'] if c[0]=='B_contact_racket']
-if ct:
-    tcf,(cu,cv)=ct[0][1],ct[0][2][:2]; sc={k:float(np.hypot(b[tcf][0]-cu,b[tcf][1]-cv)) for k,b in balls.items() if tcf in b and not b[tcf][4]}
-    if sc: kbest=min(sc,key=sc.get); out['ball']=balls[kbest]; print('serve ball track',kbest,'dist to contact point %.1f px'%sc[kbest],'(others: %s)'%{k:round(v) for k,v in sc.items() if k!=kbest})
-elif balls: out['ball']=list(balls.values())[0]
-pickle.dump(out,open(JC['labels_pkl'],'wb')); print(out['contacts'], len(out['court']), list(out['skel'])[:3], list(out['rack']))
+"""Parse CVAT video 1.1 XML into legacy labels plus loss-aware metadata."""
+import os
+import pickle
+import xml.etree.ElementTree as ET
+import numpy as np
+
+
+def _track_attributes(track):
+    return {a.get("name", ""): (a.text or "").strip() for a in track.findall("attribute")}
+
+
+def _point_values(shape):
+    raw = shape.get("points", "")
+    values = [float(v) for v in raw.split(",") if v.strip()]
+    if len(values) < 2:
+        raise ValueError("CVAT point must contain at least x,y coordinates")
+    outside = shape.get("outside", "0") == "1"
+    occluded = shape.get("occluded", "0") == "1"
+    visibility = "outside" if outside else ("occluded" if occluded else "visible")
+    return values, visibility, outside, occluded
+
+
+def _point_series(container, status_container, name, total_frames):
+    if name not in container:
+        container[name] = np.zeros((total_frames, 2), dtype=float)
+        status_container[name] = np.full(total_frames, "not_annotated", dtype=object)
+    return container[name], status_container[name]
+
+
+def _write_point(container, status_container, name, frame, shape, total_frames):
+    if frame < 0 or frame >= total_frames:
+        raise ValueError("CVAT frame %d outside [0, %d)" % (frame, total_frames))
+    values, visibility, outside, occluded = _point_values(shape)
+    coords, statuses = _point_series(container, status_container, name, total_frames)
+    coords[frame] = values[:2]
+    statuses[frame] = visibility
+    return values, visibility, outside, occluded
+
+
+def parse_cvat_xml(xml_path, total_frames):
+    """Parse tracks while preserving visibility, track identity and all ball tracks.
+
+    Historical fields (skel, rack, court, ball, face, ballc, contacts) remain
+    available for the existing analysis pipeline. Parallel status maps and
+    per-track collections are additive and do not replace the legacy arrays.
+    """
+    root = ET.parse(xml_path).getroot()
+    if root.tag != "annotations":
+        raise ValueError("Expected a CVAT video 1.1 <annotations> document")
+
+    out = {
+        "court": {}, "court_status": {},
+        "skel": {}, "skel_status": {},
+        "rack": {}, "rack_status": {},
+        "ball": {}, "ball_status": {}, "ball_tracks": {},
+        "ballc": {}, "ballc_status": {},
+        "face": {}, "face_status": {},
+        "contacts": [], "contact_status": [],
+        "player_tracks": {}, "racket_tracks": {},
+        "track_metadata": [], "source_format": "CVAT for video 1.1",
+    }
+    first_player = first_racket = first_court = True
+
+    for track_index, track in enumerate(root.findall("track")):
+        label = track.get("label", "")
+        track_id = str(track.get("id", track_index))
+        attrs = _track_attributes(track)
+        out["track_metadata"].append({
+            "track_id": track_id, "label": label, "attributes": attrs
+        })
+
+        if label == "P_player_skeleton":
+            player = {"track_id": track_id, "attributes": attrs,
+                      "keypoints": {}, "visibility": {}, "occlusion_flags": {}}
+            for skeleton in track.findall("skeleton"):
+                frame = int(skeleton.get("frame"))
+                for point in skeleton.findall("points"):
+                    name = point.get("label", "")
+                    values, visibility, outside, occluded = _point_values(point)
+                    if frame < 0 or frame >= total_frames:
+                        raise ValueError("CVAT frame %d outside [0, %d)" % (frame, total_frames))
+                    a, st = _point_series(player["keypoints"], player["visibility"], name, total_frames)
+                    a[frame], st[frame] = values[:2], visibility
+                    player["occlusion_flags"].setdefault(name, {})[frame] = {
+                        "outside": outside, "occluded": occluded
+                    }
+                    if first_player:
+                        _write_point(out["skel"], out["skel_status"], name,
+                                     frame, point, total_frames)
+            out["player_tracks"][track_id] = player
+            first_player = False
+
+        elif label == "R_racket_skeleton":
+            racket = {"track_id": track_id, "attributes": attrs,
+                      "keypoints": {}, "visibility": {}}
+            for skeleton in track.findall("skeleton"):
+                frame = int(skeleton.get("frame"))
+                for point in skeleton.findall("points"):
+                    name = point.get("label", "")
+                    values, visibility, outside, occluded = _point_values(point)
+                    if frame < 0 or frame >= total_frames:
+                        raise ValueError("CVAT frame %d outside [0, %d)" % (frame, total_frames))
+                    a, st = _point_series(racket["keypoints"], racket["visibility"], name, total_frames)
+                    a[frame], st[frame] = values[:2], visibility
+                    if first_racket:
+                        _write_point(out["rack"], out["rack_status"], name,
+                                     frame, point, total_frames)
+            out["racket_tracks"][track_id] = racket
+            first_racket = False
+
+        elif label == "C_structured_court":
+            for skeleton in track.findall("skeleton"):
+                frame = int(skeleton.get("frame"))
+                for point in skeleton.findall("points"):
+                    name = point.get("label", "")
+                    values, visibility, outside, occluded = _point_values(point)
+                    if frame < 0 or frame >= total_frames:
+                        raise ValueError("CVAT frame %d outside [0, %d)" % (frame, total_frames))
+                    if first_court and frame == 0:
+                        out["court"][name] = np.asarray(values[:2], dtype=float)
+                        out["court_status"][name] = visibility
+            first_court = False
+
+        elif label == "B_ball":
+            track_ball, track_status = {}, {}
+            for ellipse in track.findall("ellipse"):
+                frame = int(ellipse.get("frame"))
+                if frame < 0 or frame >= total_frames:
+                    raise ValueError("CVAT frame %d outside [0, %d)" % (frame, total_frames))
+                outside = ellipse.get("outside", "0") == "1"
+                occluded = ellipse.get("occluded", "0") == "1"
+                track_ball[frame] = (
+                    float(ellipse.get("cx")), float(ellipse.get("cy")),
+                    float(ellipse.get("rx")), float(ellipse.get("ry")), int(outside)
+                )
+                track_status[frame] = "outside" if outside else ("occluded" if occluded else "visible")
+            out["ball_tracks"][track_id] = {
+                "track_id": track_id, "attributes": attrs,
+                "ellipses": track_ball, "visibility": track_status
+            }
+
+        elif label == "R_racket_face":
+            for ellipse in track.findall("ellipse"):
+                frame = int(ellipse.get("frame"))
+                if frame < 0 or frame >= total_frames:
+                    raise ValueError("CVAT frame %d outside [0, %d)" % (frame, total_frames))
+                outside = ellipse.get("outside", "0") == "1"
+                occluded = ellipse.get("occluded", "0") == "1"
+                out["face"][frame] = (
+                    float(ellipse.get("cx")), float(ellipse.get("cy")),
+                    float(ellipse.get("rx")), float(ellipse.get("ry")),
+                    float(ellipse.get("rotation", "0"))
+                )
+                out["face_status"][frame] = "outside" if outside else ("occluded" if occluded else "visible")
+
+        elif label == "B_ball_center":
+            for point in track.findall("points"):
+                frame = int(point.get("frame"))
+                values, visibility, outside, occluded = _point_values(point)
+                if frame < 0 or frame >= total_frames:
+                    raise ValueError("CVAT frame %d outside [0, %d)" % (frame, total_frames))
+                out["ballc"][frame] = values[:2]
+                out["ballc_status"][frame] = visibility
+
+        elif label.startswith("B_contact"):
+            for point in track.findall("points"):
+                frame = int(point.get("frame"))
+                values, visibility, outside, occluded = _point_values(point)
+                if frame < 0 or frame >= total_frames:
+                    raise ValueError("CVAT frame %d outside [0, %d)" % (frame, total_frames))
+                out["contacts"].append((label, frame, values[:2]))
+                out["contact_status"].append({
+                    "label": label, "frame": frame, "visibility": visibility,
+                    "outside": outside, "occluded": occluded, "track_id": track_id
+                })
+
+    contacts = [c for c in out["contacts"] if c[0] == "B_contact_racket"]
+    if contacts:
+        contact_frame, (cx, cy) = contacts[0][1], contacts[0][2]
+        distances = {}
+        for track_id, item in out["ball_tracks"].items():
+            b = item["ellipses"].get(contact_frame)
+            if b is not None and item["visibility"].get(contact_frame) == "visible":
+                distances[track_id] = float(np.hypot(b[0] - cx, b[1] - cy))
+        if distances:
+            selected = min(distances, key=distances.get)
+            out["ball"] = out["ball_tracks"][selected]["ellipses"]
+            out["ball_status"] = out["ball_tracks"][selected]["visibility"]
+            print("serve ball track", selected, "dist to contact point %.1f px" % distances[selected])
+    elif out["ball_tracks"]:
+        selected = next(iter(out["ball_tracks"]))
+        out["ball"] = out["ball_tracks"][selected]["ellipses"]
+        out["ball_status"] = out["ball_tracks"][selected]["visibility"]
+    return out
+
+
+def main():
+    job = os.environ["REEL_JOB"]
+    jc = __import__("json").load(open(os.path.join(job, "job.json")))
+    parsed = parse_cvat_xml(jc["labels_xml"], int(jc["T_lab"]))
+    with open(jc["labels_pkl"], "wb") as stream:
+        pickle.dump(parsed, stream)
+    print(parsed["contacts"], len(parsed["court"]), list(parsed["skel"])[:3],
+          list(parsed["rack"]))
+
+
+if __name__ == "__main__":
+    main()
