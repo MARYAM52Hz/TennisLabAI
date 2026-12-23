@@ -1,5 +1,6 @@
 """Regression tests for the loss-aware CVAT XML parser."""
 import os
+import pathlib
 import tempfile
 import unittest
 
@@ -89,6 +90,20 @@ class CvatParserTests(unittest.TestCase):
         self.assertEqual(result["face_status"][0], "occluded")
         self.assertEqual(result["contact_status"][0]["visibility"], "visible")
         self.assertEqual(result["contact_status"][0]["track_id"], "40")
+
+    def test_real_cvat_export_preserves_all_33_player_keypoints(self):
+        sample = (
+            pathlib.Path(__file__).resolve().parents[1]
+            / "serve_reel" / "examples" / "IMG_7122_side_annotations.xml"
+        )
+        result = parse_cvat_xml(str(sample), total_frames=276)
+        self.assertEqual(len(result["player_tracks"]), 1)
+        keypoints = result["player_tracks"][next(iter(result["player_tracks"]))]["keypoints"]
+        self.assertEqual(len(keypoints), 33)
+        self.assertIn("nose", keypoints)
+        self.assertIn("left_index", keypoints)
+        self.assertIn("right_thumb", keypoints)
+        self.assertEqual(result["source_coordinate_space"], "original_image_px")
 
     def test_transform_labels_transforms_ball_center_and_marks_coordinate_spaces(self):
         labels = {
