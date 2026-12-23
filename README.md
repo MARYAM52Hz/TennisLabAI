@@ -156,4 +156,4 @@ Single-camera 3D lift with constant bone lengths, ballistic ball fit (gravity as
 Optional posture charts (--charts) and a reliability/QC system (qc.json, qc.md)
 Specification of video standards, label properties, scale calibration with and without labels, and handling of human labelling error
 
-Start here: serve_reel/README.md. Standards and calibration: docs/serve_reel/INPUT_STANDARDS_AND_CALIBRATION.md. Pipeline, data formats, decisions, extension recipes: docs/serve_reel/.
+Start here: serve_reel/README.md. Standards and calibration: docs/serve_reel/INPUT_STANDARDS_AND_CALIBRATION.md. Pipeline, data formats, decisions, extension recipes: docs/serve_reel/. Canonical record integration status: docs/serve_reel/CANONICAL_INTEGRATION.md.
