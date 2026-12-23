@@ -4,6 +4,8 @@ import tempfile
 import unittest
 
 from serve_reel.code.common.parse import parse_cvat_xml
+from serve_reel.code.common.prepare import transform_labels
+import numpy as np
 
 
 FIXTURE = """<?xml version="1.0"?>
@@ -87,6 +89,22 @@ class CvatParserTests(unittest.TestCase):
         self.assertEqual(result["face_status"][0], "occluded")
         self.assertEqual(result["contact_status"][0]["visibility"], "visible")
         self.assertEqual(result["contact_status"][0]["track_id"], "40")
+
+    def test_transform_labels_transforms_ball_center_and_marks_coordinate_spaces(self):
+        labels = {
+            "skel": {}, "rack": {}, "court": {}, "ball": {}, "face": {},
+            "contacts": [], "ballc": {0: [10.0, 20.0]},
+            "player_tracks": {"10": {"keypoints": {"right_elbow": np.array([[10.0, 20.0]])}}},
+        }
+        transformed = transform_labels(labels, W=100, k=2.0, mirror=True)
+        self.assertEqual(transformed["ballc"][0].tolist(), [180.0, 40.0])
+        self.assertEqual(transformed["source_coordinate_space"], "original_image_px")
+        self.assertEqual(transformed["legacy_coordinate_space"], "working_image_px")
+        # Raw per-track coordinates are retained for provenance.
+        self.assertEqual(
+            transformed["player_tracks"]["10"]["keypoints"]["right_elbow"][0].tolist(),
+            [10.0, 20.0],
+        )
 
     def test_rejects_out_of_range_frame(self):
         xml = FIXTURE.replace('frame="1"', 'frame="3"', 1)
