@@ -42,4 +42,4 @@ The parser is not yet a full Canonical Research Record exporter. The following r
 
 ## Verification
 
-The parser regression suite includes synthetic cases for visibility, track identity, ball-centre extraction, contact association and coordinate transforms, plus an integration test against the checked-in 33-keypoint CVAT export. The GitHub Actions run linked to the current branch commit is the authoritative execution record.
+The parser regression suite includes synthetic cases for visibility, track identity, ball-centre extraction, contact association and coordinate transforms, plus an integration test against the checked-in 22-keypoint CVAT export. The Protocol repository's current CVAT template has 33 player points; these are not the same taxonomy version. The GitHub Actions run linked to the current branch commit is the authoritative execution record.
