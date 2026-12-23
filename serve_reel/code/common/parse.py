@@ -168,7 +168,8 @@ def parse_cvat_xml(xml_path, total_frames):
                 values, visibility, outside, occluded = _point_values(point)
                 if frame < 0 or frame >= total_frames:
                     raise ValueError("CVAT frame %d outside [0, %d)" % (frame, total_frames))
-                out["contacts"].append((label, frame, values[:2]))
+                if not outside:
+                    out["contacts"].append((label, frame, values[:2]))
                 out["contact_status"].append({
                     "label": label, "frame": frame, "visibility": visibility,
                     "outside": outside, "occluded": occluded, "track_id": track_id
