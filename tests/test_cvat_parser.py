@@ -109,12 +109,16 @@ class CvatParserTests(unittest.TestCase):
 
     def test_transform_labels_transforms_ball_center_and_marks_coordinate_spaces(self):
         labels = {
-            "skel": {}, "rack": {}, "court": {}, "ball": {}, "face": {},
+            "skel": {"right_elbow": np.array([[0.0, 0.0], [0.0, 0.0]])},
+            "skel_status": {"right_elbow": np.array(["visible", "not_annotated"], dtype=object)},
+            "rack": {}, "rack_status": {}, "court": {}, "ball": {}, "face": {},
             "contacts": [], "ballc": {0: [10.0, 20.0]},
             "player_tracks": {"10": {"keypoints": {"right_elbow": np.array([[10.0, 20.0]])}}},
         }
         transformed = transform_labels(labels, W=100, k=2.0, mirror=True)
         self.assertEqual(transformed["ballc"][0].tolist(), [180.0, 40.0])
+        self.assertEqual(transformed["skel"]["right_elbow"][0].tolist(), [200.0, 0.0])
+        self.assertEqual(transformed["skel"]["right_elbow"][1].tolist(), [0.0, 0.0])
         self.assertEqual(transformed["source_coordinate_space"], "original_image_px")
         self.assertEqual(transformed["legacy_coordinate_space"], "working_image_px")
         # Raw per-track coordinates are retained for provenance.
