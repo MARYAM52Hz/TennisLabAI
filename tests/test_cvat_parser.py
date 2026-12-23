@@ -123,10 +123,11 @@ class CvatParserTests(unittest.TestCase):
         }
         transformed = transform_labels(labels, W=100, k=2.0, mirror=True)
         self.assertEqual(transformed["ballc"][0].tolist(), [180.0, 40.0])
-        self.assertEqual(transformed["skel"]["right_elbow"][0].tolist(), [200.0, 0.0])
-        self.assertEqual(transformed["skel"]["right_elbow"][1].tolist(), [0.0, 0.0])
-        self.assertEqual(transformed["skel_status"]["right_elbow"][0], "visible")
-        self.assertEqual(transformed["skel_status"]["left_elbow"][0], "occluded")
+        self.assertEqual(transformed["skel"]["left_elbow"][0].tolist(), [200.0, 0.0])
+        self.assertEqual(transformed["skel"]["left_elbow"][1].tolist(), [0.0, 0.0])
+        self.assertEqual(transformed["skel"]["right_elbow"][0].tolist(), [180.0, 40.0])
+        self.assertEqual(transformed["skel_status"]["left_elbow"][0], "visible")
+        self.assertEqual(transformed["skel_status"]["right_elbow"][0], "occluded")
         self.assertEqual(transformed["source_coordinate_space"], "original_image_px")
         self.assertEqual(transformed["legacy_coordinate_space"], "working_image_px")
         # Raw per-track coordinates are retained for provenance.
