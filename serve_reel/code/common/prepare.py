@@ -76,11 +76,18 @@ def detect_hand(lab, tc_c):
 def transform_labels(lab, W, k=1.0, mirror=False):
     """canonical coordinates: scale every label by k (long side -> 1280 px) and optionally mirror horizontally (x -> W - x, left/right names swapped, ellipse rotation negated)"""
     X = (lambda x: (W - x) * k) if mirror else (lambda x: x * k); nm = swap_lr if mirror else (lambda n: n)
-    def arr(a):
-        a = np.asarray(a, float); z = (a == 0).all(axis=1, keepdims=True); o = np.c_[X(a[:, 0]), a[:, 1] * k]; return np.where(z, 0.0, o)
+    def arr(a, status=None):
+        a = np.asarray(a, float)
+        # Visibility distinguishes a valid (0, 0) point from an unannotated point.
+        missing = (np.asarray(status, dtype=object) == 'not_annotated')[:, None] if status is not None else (a == 0).all(axis=1, keepdims=True)
+        transformed = np.c_[X(a[:, 0]), a[:, 1] * k]
+        return np.where(missing, 0.0, transformed)
     out = dict(lab)
-    out['skel'] = {nm(n): arr(a) for n, a in lab['skel'].items()}
-    out['rack'] = {n: arr(a) for n, a in lab['rack'].items()}
+    out['skel'] = {nm(n): arr(a, lab.get('skel_status', {}).get(n)) for n, a in lab['skel'].items()}
+    out['rack'] = {n: arr(a, lab.get('rack_status', {}).get(n)) for n, a in lab['rack'].items()}
+    out['skel_status'] = {nm(n): v.copy() for n, v in lab.get('skel_status', {}).items()}
+    out['rack_status'] = {n: v.copy() for n, v in lab.get('rack_status', {}).items()}
+    out['court_status'] = {nm(n): v for n, v in lab.get('court_status', {}).items()}
     out['court'] = {nm(n): np.array([X(v[0]), v[1] * k]) for n, v in lab['court'].items()}
     out['ball'] = {f: (X(b[0]), b[1] * k, b[2] * k, b[3] * k) + tuple(b[4:]) for f, b in lab['ball'].items()}
     out['face'] = {f: (X(e[0]), e[1] * k, e[2] * k, e[3] * k, ((-e[4]) % 360.0) if mirror else e[4]) for f, e in lab['face'].items()}
