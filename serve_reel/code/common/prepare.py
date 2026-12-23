@@ -94,7 +94,7 @@ def transform_labels(lab, W, k=1.0, mirror=False):
     out['legacy_transform'] = {
         'source_width_px': int(W), 'scale': float(k),
         'horizontal_mirror': bool(mirror),
-        'target_width_px': int(round(W * k)),
+        'target_width_px': int(round(W * k / 2.0) * 2),
     }
     return out
 
