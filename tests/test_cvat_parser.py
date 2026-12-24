@@ -134,6 +134,19 @@ class CvatParserTests(unittest.TestCase):
         self.assertEqual(set(result["ball_tracks"]), {"30", "31"})
         self.assertEqual(result["ball"][0][:2], (30.0, 40.0))
 
+    def test_occluded_contact_does_not_drive_legacy_ball_track_selection(self):
+        xml = FIXTURE.replace(
+            'points frame="0" points="31,40" outside="0" occluded="0" keyframe="1"/>',
+            'points frame="0" points="80,90" outside="0" occluded="1" keyframe="1"/>',
+        )
+        result = self.parse_fixture(xml)
+        # Preserve the occluded point for audit, but do not use its estimated
+        # location as evidence for selecting the ball track.
+        self.assertEqual(len(result["contacts"]), 1)
+        self.assertEqual(result["contact_status"][0]["visibility"], "occluded")
+        self.assertEqual(result["visible_contacts"], [])
+        self.assertEqual(result["ball"][0][:2], (30.0, 40.0))
+
     def test_preserves_all_ball_center_and_contact_tracks(self):
         result = self.parse_fixture()
         self.assertEqual(set(result["ball_center_tracks"]), {"32", "33"})
