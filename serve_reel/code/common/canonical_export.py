@@ -207,11 +207,6 @@ def _map_frame_tags_to_phases(record, parsed, stream_id, timestamps, timestamp, 
             (phase_order[phase_type], start_time, end_time, phase_type)
         )
 
-    existing_ids = {item.get("phase_id") for item in record.get("phases", [])}
-    for phase in new_phases:
-        if phase["phase_id"] in existing_ids:
-            raise ValueError("Phase ID already exists in record_context.phases: " + phase["phase_id"])
-
     for player_id, intervals in intervals_by_player.items():
         intervals.sort(key=lambda item: (item[1], item[0]))
         previous_order = -1
@@ -232,7 +227,6 @@ def _map_frame_tags_to_phases(record, parsed, stream_id, timestamps, timestamp, 
 
     # Resolve CVAT's local player selector through an explicit track-to-participant
     # mapping supplied by the caller. Never treat CVAT player_id as canonical identity.
-    participant_map = {}
     player_tracks = parsed.get("player_tracks", {})
     for phase in new_phases:
         local_player_id = phase.pop("_cvat_player_id")
