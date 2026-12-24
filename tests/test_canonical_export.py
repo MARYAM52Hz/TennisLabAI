@@ -350,6 +350,46 @@ class CanonicalExportTests(unittest.TestCase):
                 image_width_px=100, image_height_px=80,
             )
 
+    def test_maps_racket_contact_actor_through_explicit_player_track_mapping(self):
+        parsed = copy.deepcopy(PARSED)
+        parsed["player_tracks"]["7"]["attributes"]["player_id"] = "1"
+        parsed["contact_tracks"][0]["track_attributes"]["player_id"] = "1"
+        result = build_canonical_record(
+            parsed, record_context=CONTEXT, stream_id="video-side-001",
+            frame_timestamps_s=[0.0, 0.033, 0.08],
+            image_width_px=100, image_height_px=80,
+            participant_id_by_track={"7": "player-001"},
+        )
+        event = next(item for item in result["events"]
+                     if item["event_type"] == "racket_ball_contact")
+        self.assertEqual(event["participant_id"], "player-001")
+
+    def test_rejects_known_contact_player_without_explicit_participant_mapping(self):
+        parsed = copy.deepcopy(PARSED)
+        parsed["player_tracks"]["7"]["attributes"]["player_id"] = "1"
+        parsed["contact_tracks"][0]["track_attributes"]["player_id"] = "1"
+        with self.assertRaisesRegex(ValueError, "No explicit participant_id_by_track"):
+            build_canonical_record(
+                parsed, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+            )
+
+    def test_ignores_unknown_default_serve_context_attributes(self):
+        parsed = copy.deepcopy(PARSED)
+        parsed["contact_tracks"][0]["track_attributes"] = {
+            "stroke_type": "unknown", "spin": "unknown"
+        }
+        context = copy.deepcopy(CONTEXT)
+        context["serve_context"] = {"serve_type": "slice", "spin": "topspin"}
+        result = build_canonical_record(
+            parsed, record_context=context, stream_id="video-side-001",
+            frame_timestamps_s=[0.0, 0.033, 0.08],
+            image_width_px=100, image_height_px=80,
+        )
+        self.assertEqual(result["serve_context"]["serve_type"], "slice")
+        self.assertEqual(result["serve_context"]["spin"], "topspin")
+
     def test_maps_explicit_serve_type_and_spin_from_racket_contact(self):
         parsed = copy.deepcopy(PARSED)
         parsed["contact_tracks"][0]["track_attributes"] = {
