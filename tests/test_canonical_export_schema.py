@@ -68,6 +68,27 @@ class CanonicalExportSchemaIntegrationTests(unittest.TestCase):
         self.assertEqual(record["serve_context"]["spin"], "flat")
         self.assertEqual(list(self.validator.iter_errors(record)), [])
 
+    def test_phase_boundary_export_validates_against_protocol_schema(self):
+        import copy
+
+        parsed = copy.deepcopy(PARSED)
+        parsed["frame_tags"] = [
+            {"label": "E_serve_phase_start", "frame": 0,
+             "attributes": {"phase_type": "loading", "player_id": "2"}},
+            {"label": "E_serve_phase_end", "frame": 2,
+             "attributes": {"phase_type": "loading", "player_id": "2"}},
+        ]
+        record = build_canonical_record(
+            parsed,
+            record_context=CONTEXT,
+            stream_id="video-side-001",
+            frame_timestamps_s=[0.0, 0.033, 0.08],
+            image_width_px=100,
+            image_height_px=80,
+        )
+        self.assertEqual(len(record["phases"]), 1)
+        self.assertEqual(list(self.validator.iter_errors(record)), [])
+
     def test_event_source_uses_protocol_shared_source_definition(self):
         record = build_canonical_record(
             PARSED,
