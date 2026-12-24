@@ -129,8 +129,12 @@ class CanonicalExportTests(unittest.TestCase):
         self.assertEqual(event["timestamp_s"], 0.08)
         self.assertEqual(event["source"]["kind"], "imported")
         self.assertEqual(len(event["evidence_observation_ids"]), 1)
+        contact_observation = next(
+            item for item in result["annotations"]
+            if item["object"]["track_id"] == "40"
+        )
         self.assertEqual(
-            result["annotations"][-1]["source_metadata"]["shape_attributes"]["keyframe"], "1"
+            contact_observation["source_metadata"]["shape_attributes"]["keyframe"], "1"
         )
 
     def test_preserves_ellipse_and_ball_center_as_distinct_observations(self):
