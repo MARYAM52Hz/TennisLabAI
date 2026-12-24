@@ -167,3 +167,8 @@ The current research-assessment artifact builders and their validation boundarie
 ## Research experiment management
 
 The research experiment layer records versioned experiment protocols, immutable dataset snapshots, split manifests, execution runs and trials. Cross-artifact validation is implemented in [research_experiments.py](serve_reel/code/common/research_experiments.py) and documented in [RESEARCH_EXPERIMENT_MANAGEMENT.md](docs/serve_reel/RESEARCH_EXPERIMENT_MANAGEMENT.md). Schema contracts and examples are maintained in the companion [TennisLabAI Annotation Protocol](https://github.com/MARYAM52Hz/TennisLabAI-Annotation-Protocol/tree/work/canonical-research-record/schema).
+
+
+## Baseline and Metric Registry
+
+The EM-02 cross-artifact validator for versioned Baselines, Metrics and Trial-specific Metric Results is documented in [docs/serve_reel/RESEARCH_METRICS.md](docs/serve_reel/RESEARCH_METRICS.md). It validates provenance and scientific preconditions; it does not calculate metrics or grant scientific approval.
