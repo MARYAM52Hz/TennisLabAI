@@ -102,7 +102,7 @@ def _map_contact_serve_context(record, parsed):
         record["serve_context"] = context
 
 
-def _map_frame_tags_to_phases(record, parsed, stream_id, timestamps, timestamp):
+def _map_frame_tags_to_phases(record, parsed, stream_id, timestamps, timestamp, participants):
     """Convert explicit CVAT phase-boundary tag pairs into canonical intervals."""
     tags = parsed.get("frame_tags") or []
     if not tags:
@@ -407,7 +407,7 @@ def build_canonical_record(parsed, *, record_context, stream_id,
             raise ValueError("CVAT frame %d has no supplied timestamp" % frame)
         return timestamps[frame]
 
-    _map_frame_tags_to_phases(record, parsed, stream_id, timestamps, timestamp)
+    _map_frame_tags_to_phases(record, parsed, stream_id, timestamps, timestamp, participants)
 
     def append_point_track(track, category, label):
         track_id = str(track["track_id"])
