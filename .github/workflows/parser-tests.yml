@@ -18,7 +18,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: MARYAM52Hz/TennisLabAI-Annotation-Protocol
-          ref: 7327c0d44e8a749c48c4339b6b90a2c18dfa35cc
+          ref: 57b5e492fd0ed50baa6bfd424bd95044c923eae7
           path: protocol-schema
       - uses: actions/setup-python@v5
         with:
@@ -29,4 +29,5 @@ jobs:
         env:
           TENNISLABAI_PROTOCOL_SCHEMA: protocol-schema/schema/canonical_research_record.schema.json
           TENNISLABAI_RESEARCH_ASSESSMENT_SCHEMA: protocol-schema/schema/research_assessment.schema.json
+          TENNISLABAI_PROTOCOL_ROOT: protocol-schema
         run: python -m unittest discover -s tests -p "test_*.py" -v
