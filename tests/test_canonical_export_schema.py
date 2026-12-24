@@ -92,6 +92,26 @@ class CanonicalExportSchemaIntegrationTests(unittest.TestCase):
         self.assertEqual(record["phases"][0]["participant_id"], "player-001")
         self.assertEqual(list(self.validator.iter_errors(record)), [])
 
+    def test_racket_contact_participant_mapping_validates_against_protocol_schema(self):
+        import copy
+
+        parsed = copy.deepcopy(PARSED)
+        parsed["player_tracks"]["7"]["attributes"]["player_id"] = "1"
+        parsed["contact_tracks"][0]["track_attributes"]["player_id"] = "1"
+        record = build_canonical_record(
+            parsed,
+            record_context=CONTEXT,
+            stream_id="video-side-001",
+            frame_timestamps_s=[0.0, 0.033, 0.08],
+            image_width_px=100,
+            image_height_px=80,
+            participant_id_by_track={"7": "player-001"},
+        )
+        event = next(item for item in record["events"]
+                     if item["event_type"] == "racket_ball_contact")
+        self.assertEqual(event["participant_id"], "player-001")
+        self.assertEqual(list(self.validator.iter_errors(record)), [])
+
     def test_event_source_uses_protocol_shared_source_definition(self):
         record = build_canonical_record(
             PARSED,
