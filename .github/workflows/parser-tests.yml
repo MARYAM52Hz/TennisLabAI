@@ -18,7 +18,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: MARYAM52Hz/TennisLabAI-Annotation-Protocol
-          ref: 6d29a7db44de0eed49b103a0074a9fe25bac113b
+          ref: cf3501152a561f91f71724594cb0b564de7717c8
           path: protocol-schema
       - uses: actions/setup-python@v5
         with:
