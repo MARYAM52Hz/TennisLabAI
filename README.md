@@ -162,3 +162,8 @@ Start here: serve_reel/README.md. Standards and calibration: docs/serve_reel/INP
 ## Research quality and validation
 
 The current research-assessment artifact builders and their validation boundaries are documented in [docs/serve_reel/RESEARCH_QUALITY_VALIDATION.md](docs/serve_reel/RESEARCH_QUALITY_VALIDATION.md). They provide structured, reproducible assessment artifacts; they do not yet implement automated image QC or validate scientific metrics.
+
+
+## Research experiment management
+
+The research experiment layer records versioned experiment protocols, immutable dataset snapshots, split manifests, execution runs and trials. Cross-artifact validation is implemented in [research_experiments.py](serve_reel/code/common/research_experiments.py) and documented in [RESEARCH_EXPERIMENT_MANAGEMENT.md](docs/serve_reel/RESEARCH_EXPERIMENT_MANAGEMENT.md). Schema contracts and examples are maintained in the companion [TennisLabAI Annotation Protocol](https://github.com/MARYAM52Hz/TennisLabAI-Annotation-Protocol/tree/work/canonical-research-record/schema).
