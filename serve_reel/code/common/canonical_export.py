@@ -36,6 +36,13 @@ def _source():
         "confidence_semantics": None,
     }
 
+def _event_source():
+    # Event sources use the Protocol shared $defs/source contract.
+    return {
+        "kind": "imported", "tool": "CVAT", "model_id": None,
+        "annotator_id": None,
+    }
+
 
 def _observation(*, observation_id, stream_id, frame, timestamp_s, object_id,
                  category, track_id, participant_id, keypoint_name, geometry,
@@ -275,7 +282,7 @@ def build_canonical_record(parsed, *, record_context, stream_id,
                 "timestamp_s": timestamp(frame),
                 "participant_id": participants.get(track_id),
                 "evidence_observation_ids": [obs_id],
-                "source": {"kind": "imported", "tool": "CVAT", "model_id": None, "annotator_id": None},
+                "source": _event_source(),
             })
 
     return record
