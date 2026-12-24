@@ -163,6 +163,19 @@ class CanonicalExportTests(unittest.TestCase):
                 image_width_px=100, image_height_px=80,
             )
 
+    def test_rejects_unmapped_frame_tags_instead_of_silently_dropping_them(self):
+        parsed = copy.deepcopy(PARSED)
+        parsed["frame_tags"] = [{
+            "label": "E_serve_stage", "frame": 1,
+            "attributes": {"stage": "loading", "player_id": "2"}
+        }]
+        with self.assertRaisesRegex(ValueError, "frame-level tags.*not yet mapped"):
+            build_canonical_record(
+                parsed, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+            )
+
     def test_rejects_unknown_stream(self):
         with self.assertRaisesRegex(ValueError, "stream_id"):
             build_canonical_record(
