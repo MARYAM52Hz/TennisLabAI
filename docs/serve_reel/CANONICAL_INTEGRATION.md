@@ -21,7 +21,7 @@ The preparation path also transforms ball-centre points with the legacy image tr
 
 The new `serve_reel/code/common/canonical_export.py` module converts loss-aware parser output into canonical observations and events without changing the legacy `labels.pkl` contract.
 
-- The caller must supply a complete record context, target video stream ID, decoded-frame timestamps, and original image dimensions. The adapter rejects missing stream metadata, invalid dimensions, non-monotonic timestamps, and frame references without timestamps.
+- The caller must supply a complete record context, target video stream ID, one presentation timestamp per decoded video frame, and original image dimensions. The parser now preserves `total_frames`; the adapter checks timestamp-array length against that declared decoded-frame count rather than estimating video length from the last sparse object annotation. It rejects missing stream metadata, invalid dimensions, non-monotonic timestamps, and frame references without timestamps.
 - Player and racket keypoints, temporal court keypoints, ball ellipses, racket-face ellipses, ball-centre points, and contact points become separate observations.
 - Every observation retains the original CVAT label, shape family, track attributes, and per-shape attributes in optional `source_metadata`.
 - Missing/not-annotated keypoints are omitted rather than emitted as fabricated (0, 0) coordinates; a real visible point at (0, 0) is retained.
