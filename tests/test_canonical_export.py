@@ -176,6 +176,93 @@ class CanonicalExportTests(unittest.TestCase):
                 image_width_px=100, image_height_px=80,
             )
 
+    def test_maps_explicit_phase_boundary_pairs_to_half_open_intervals(self):
+        parsed = copy.deepcopy(PARSED)
+        parsed["frame_tags"] = [
+            {"label": "E_serve_phase_start", "frame": 0,
+             "attributes": {"phase_type": "loading", "player_id": "2"}},
+            {"label": "E_serve_phase_end", "frame": 2,
+             "attributes": {"phase_type": "loading", "player_id": "2"}},
+        ]
+        result = build_canonical_record(
+            parsed, record_context=CONTEXT, stream_id="video-side-001",
+            frame_timestamps_s=[0.0, 0.033, 0.08],
+            image_width_px=100, image_height_px=80,
+        )
+        self.assertEqual(len(result["phases"]), 1)
+        phase = result["phases"][0]
+        self.assertEqual(phase["phase_type"], "loading")
+        self.assertEqual(phase["start_timestamp_s"], 0.0)
+        self.assertEqual(phase["end_timestamp_s"], 0.08)
+        self.assertEqual(phase["source"]["kind"], "imported")
+        self.assertNotIn("participant_id", phase)
+
+    def test_rejects_unmatched_duplicate_legacy_and_invalid_phase_boundaries(self):
+        base = copy.deepcopy(PARSED)
+        base["frame_tags"] = [{
+            "label": "E_serve_phase_start", "frame": 0,
+            "attributes": {"phase_type": "loading", "player_id": "2"}
+        }]
+        with self.assertRaisesRegex(ValueError, "Unmatched phase boundary"):
+            build_canonical_record(
+                base, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+            )
+
+        duplicate = copy.deepcopy(base)
+        duplicate["frame_tags"].append(copy.deepcopy(duplicate["frame_tags"][0]))
+        with self.assertRaisesRegex(ValueError, "Duplicate start boundary"):
+            build_canonical_record(
+                duplicate, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+            )
+
+        legacy = copy.deepcopy(base)
+        legacy["frame_tags"] = [{
+            "label": "E_serve_stage", "frame": 0,
+            "attributes": {"stage": "loading", "player_id": "2"}
+        }]
+        with self.assertRaisesRegex(ValueError, "Legacy E_serve_stage"):
+            build_canonical_record(
+                legacy, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+            )
+
+        unknown = copy.deepcopy(base)
+        unknown["frame_tags"][0]["attributes"]["phase_type"] = "unknown"
+        unknown["frame_tags"].append({
+            "label": "E_serve_phase_end", "frame": 2,
+            "attributes": {"phase_type": "unknown", "player_id": "2"}
+        })
+        with self.assertRaisesRegex(ValueError, "requires a supported phase_type"):
+            build_canonical_record(
+                unknown, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+            )
+
+    def test_rejects_overlapping_or_out_of_order_phase_intervals(self):
+        parsed = copy.deepcopy(PARSED)
+        parsed["frame_tags"] = [
+            {"label": "E_serve_phase_start", "frame": 0,
+             "attributes": {"phase_type": "loading", "player_id": "2"}},
+            {"label": "E_serve_phase_end", "frame": 2,
+             "attributes": {"phase_type": "loading", "player_id": "2"}},
+            {"label": "E_serve_phase_start", "frame": 1,
+             "attributes": {"phase_type": "cocking", "player_id": "2"}},
+            {"label": "E_serve_phase_end", "frame": 2,
+             "attributes": {"phase_type": "cocking", "player_id": "2"}},
+        ]
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            build_canonical_record(
+                parsed, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+            )
+
     def test_maps_explicit_serve_type_and_spin_from_racket_contact(self):
         parsed = copy.deepcopy(PARSED)
         parsed["contact_tracks"][0]["track_attributes"] = {
