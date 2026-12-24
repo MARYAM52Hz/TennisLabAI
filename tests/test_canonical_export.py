@@ -1,0 +1,172 @@
+"""Tests for the explicit CVAT-to-Canonical-Research-Record adapter."""
+import copy
+import unittest
+
+import numpy as np
+
+from serve_reel.code.common.canonical_export import build_canonical_record
+
+
+CONTEXT = {
+    "schema_version": "0.1.0",
+    "record_id": "record-001",
+    "dataset": {"dataset_id": "pilot", "project": "TennisLabAI", "task": "tennis_serve"},
+    "acquisition_session": {
+        "session_id": "session-001", "acquisition_mode": "field", "participants": []
+    },
+    "video_streams": [{
+        "stream_id": "video-side-001", "view": "side",
+        "camera": {"camera_id": "camera-001", "moving_camera": False},
+        "media": {"width_px": 100, "height_px": 80},
+        "timing": {
+            "timebase": "seconds from decoded presentation timestamps",
+            "timestamp_source": "container_pts",
+            "variable_frame_rate": False
+        }
+    }],
+    "serve_windows": [{
+        "stream_id": "video-side-001", "start_timestamp_s": 0.0, "end_timestamp_s": 0.08
+    }],
+    "provenance": {
+        "record_created_by": "test", "record_created_at": "2026-01-01T00:00:00Z",
+        "history": []
+    },
+    "annotations": [],
+    "events": [],
+    "phases": []
+}
+
+
+PARSED = {
+    "source_format": "CVAT for video 1.1",
+    "player_tracks": {
+        "7": {
+            "track_id": "7", "label": "P_player_skeleton",
+            "attributes": {"player_id": "unknown"},
+            "keypoints": {"right_elbow": np.array([[0., 0.], [0., 0.], [2., 3.]])},
+            "visibility": {"right_elbow": np.array(["visible", "not_annotated", "occluded"], dtype=object)},
+            "shape_attributes": {"right_elbow": {
+                0: {"keyframe": "1", "z_order": "2"},
+                2: {"occluded": "1"}
+            }}
+        }
+    },
+    "racket_tracks": {},
+    "court_tracks": {
+        "60": {
+            "track_id": "60", "label": "C_structured_court",
+            "attributes": {"court_quality": "review"},
+            "keypoints": {"near_baseline_left": np.array([[10., 20.], [11., 21.], [12., 22.]])},
+            "visibility": {"near_baseline_left": np.array(["visible", "visible", "visible"], dtype=object)},
+            "shape_attributes": {"near_baseline_left": {0: {"keyframe": "1"}}}
+        }
+    },
+    "ball_tracks": {
+        "30": {
+            "track_id": "30", "label": "B_ball", "attributes": {"blurred": "yes"},
+            "ellipses": {2: (30., 40., 3., 4., 0)},
+            "visibility": {2: "visible"},
+            "shape_attributes": {2: {"rotation": "7", "keyframe": "1"}}
+        }
+    },
+    "face_tracks": {},
+    "ball_center_tracks": {
+        "32": {
+            "track_id": "32", "label": "B_ball_center", "attributes": {},
+            "points": {2: [30., 40.]}, "visibility": {2: "visible"},
+            "shape_attributes": {2: {"keyframe": "1"}}
+        }
+    },
+    "contact_tracks": [
+        {
+            "label": "B_contact_racket", "track_id": "40",
+            "track_attributes": {}, "frame": 2, "point": [31., 40.],
+            "visibility": "visible", "shape_attributes": {"keyframe": "1"}
+        },
+        {
+            "label": "B_contact_ground", "track_id": "41",
+            "track_attributes": {}, "frame": 1, "point": [40., 50.],
+            "visibility": "occluded", "shape_attributes": {}
+        }
+    ]
+}
+
+
+class CanonicalExportTests(unittest.TestCase):
+    def test_exports_observations_without_fabricating_missing_points(self):
+        context = copy.deepcopy(CONTEXT)
+        result = build_canonical_record(
+            PARSED, record_context=context, stream_id="video-side-001",
+            frame_timestamps_s=[0.0, 0.033, 0.08],
+            image_width_px=100, image_height_px=80,
+            participant_id_by_track={"7": "player-001"},
+        )
+        player_obs = [
+            item for item in result["annotations"]
+            if item["object"]["track_id"] == "7"
+        ]
+        self.assertEqual(len(player_obs), 2)
+        self.assertEqual(player_obs[0]["geometry"]["data"], {"x": 0.0, "y": 0.0})
+        self.assertEqual(player_obs[0]["timestamp_s"], 0.0)
+        self.assertEqual(player_obs[1]["timestamp_s"], 0.08)
+        self.assertEqual(player_obs[1]["visibility"], "occluded")
+        self.assertEqual(player_obs[0]["object"]["participant_id"], "player-001")
+        self.assertEqual(player_obs[0]["source"]["kind"], "imported")
+        self.assertEqual(player_obs[0]["review_status"], "unreviewed")
+        self.assertEqual(player_obs[0]["source_metadata"]["track_attributes"]["player_id"], "unknown")
+        self.assertEqual(player_obs[0]["source_metadata"]["shape_attributes"]["z_order"], "2")
+        self.assertEqual(context, CONTEXT)  # input context is not mutated
+
+    def test_exports_contact_event_only_when_contact_point_is_visible(self):
+        result = build_canonical_record(
+            PARSED, record_context=CONTEXT, stream_id="video-side-001",
+            frame_timestamps_s=[0.0, 0.033, 0.08],
+            image_width_px=100, image_height_px=80,
+        )
+        self.assertEqual(len(result["events"]), 1)
+        event = result["events"][0]
+        self.assertEqual(event["event_type"], "racket_ball_contact")
+        self.assertEqual(event["timestamp_s"], 0.08)
+        self.assertEqual(event["source"]["kind"], "imported")
+        self.assertEqual(len(event["evidence_observation_ids"]), 1)
+        self.assertEqual(
+            result["annotations"][-1]["source_metadata"]["shape_attributes"]["keyframe"], "1"
+        )
+
+    def test_preserves_ellipse_and_ball_center_as_distinct_observations(self):
+        result = build_canonical_record(
+            PARSED, record_context=CONTEXT, stream_id="video-side-001",
+            frame_timestamps_s=[0.0, 0.033, 0.08],
+            image_width_px=100, image_height_px=80,
+        )
+        ball_items = [item for item in result["annotations"] if item["object"]["category"] == "ball"]
+        self.assertEqual(len(ball_items), 2)
+        ellipse = next(item for item in ball_items if item["geometry"]["type"] == "ellipse")
+        center = next(item for item in ball_items if item["geometry"]["type"] == "point")
+        self.assertEqual(ellipse["geometry"]["data"]["rotation"], 7.0)
+        self.assertEqual(center["object"]["keypoint_name"], "center")
+
+    def test_rejects_missing_or_nonmonotonic_timestamps(self):
+        with self.assertRaisesRegex(ValueError, "timestamp"):
+            build_canonical_record(
+                PARSED, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0], image_width_px=100, image_height_px=80,
+            )
+        with self.assertRaisesRegex(ValueError, "monotonically"):
+            build_canonical_record(
+                PARSED, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.08, 0.033],
+                image_width_px=100, image_height_px=80,
+            )
+
+    def test_rejects_unknown_stream(self):
+        with self.assertRaisesRegex(ValueError, "stream_id"):
+            build_canonical_record(
+                PARSED, record_context=CONTEXT, stream_id="missing-stream",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
