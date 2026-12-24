@@ -161,7 +161,7 @@ class CvatParserTests(unittest.TestCase):
         )
 
     def test_rejects_out_of_range_frame(self):
-        xml = FIXTURE.replace('frame="1"', 'frame="3"', 1)
+        xml = FIXTURE.replace('<skeleton frame="1">', '<skeleton frame="3">', 1)
         with self.assertRaisesRegex(ValueError, "outside"):
             self.parse_fixture(xml, total_frames=3)
 
