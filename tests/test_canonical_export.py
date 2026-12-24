@@ -150,6 +150,42 @@ class CanonicalExportTests(unittest.TestCase):
         self.assertEqual(ellipse["geometry"]["data"]["rotation"], 7.0)
         self.assertEqual(center["object"]["keypoint_name"], "center")
 
+    def test_uses_declared_total_video_frames_for_sparse_tracks(self):
+        parsed = {
+            "source_format": "CVAT for video 1.1",
+            "total_frames": 5,
+            "player_tracks": {},
+            "racket_tracks": {},
+            "court_tracks": {},
+            "ball_tracks": {
+                "30": {
+                    "track_id": "30", "label": "B_ball", "attributes": {},
+                    "ellipses": {2: (30., 40., 3., 4., 0)},
+                    "visibility": {2: "visible"},
+                    "shape_attributes": {},
+                }
+            },
+            "face_tracks": {},
+            "ball_center_tracks": {},
+            "contact_tracks": [],
+            "frame_tags": [],
+        }
+        timestamps = [0.0, 0.1, 0.2, 0.3, 0.4]
+        result = build_canonical_record(
+            parsed, record_context=CONTEXT, stream_id="video-side-001",
+            frame_timestamps_s=timestamps,
+            image_width_px=100, image_height_px=80,
+        )
+        self.assertEqual(result["annotations"][0]["timestamp_s"], 0.2)
+
+        parsed["total_frames"] = 2
+        with self.assertRaisesRegex(ValueError, "beyond declared total_frames"):
+            build_canonical_record(
+                parsed, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=timestamps,
+                image_width_px=100, image_height_px=80,
+            )
+
     def test_rejects_missing_or_nonmonotonic_timestamps(self):
         with self.assertRaisesRegex(ValueError, "one timestamp per parser frame"):
             build_canonical_record(
