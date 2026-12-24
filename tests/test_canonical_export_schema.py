@@ -72,6 +72,7 @@ class CanonicalExportSchemaIntegrationTests(unittest.TestCase):
         import copy
 
         parsed = copy.deepcopy(PARSED)
+        parsed["player_tracks"]["7"]["attributes"]["player_id"] = "2"
         parsed["frame_tags"] = [
             {"label": "E_serve_phase_start", "frame": 0,
              "attributes": {"phase_type": "loading", "player_id": "2"}},
@@ -85,8 +86,10 @@ class CanonicalExportSchemaIntegrationTests(unittest.TestCase):
             frame_timestamps_s=[0.0, 0.033, 0.08],
             image_width_px=100,
             image_height_px=80,
+            participant_id_by_track={"7": "player-001"},
         )
         self.assertEqual(len(record["phases"]), 1)
+        self.assertEqual(record["phases"][0]["participant_id"], "player-001")
         self.assertEqual(list(self.validator.iter_errors(record)), [])
 
     def test_event_source_uses_protocol_shared_source_definition(self):
