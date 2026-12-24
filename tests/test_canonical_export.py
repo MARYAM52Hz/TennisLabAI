@@ -263,6 +263,24 @@ class CanonicalExportTests(unittest.TestCase):
                 image_width_px=100, image_height_px=80,
             )
 
+        out_of_order = copy.deepcopy(PARSED)
+        out_of_order["frame_tags"] = [
+            {"label": "E_serve_phase_start", "frame": 0,
+             "attributes": {"phase_type": "loading", "player_id": "2"}},
+            {"label": "E_serve_phase_end", "frame": 1,
+             "attributes": {"phase_type": "loading", "player_id": "2"}},
+            {"label": "E_serve_phase_start", "frame": 1,
+             "attributes": {"phase_type": "release", "player_id": "2"}},
+            {"label": "E_serve_phase_end", "frame": 2,
+             "attributes": {"phase_type": "release", "player_id": "2"}},
+        ]
+        with self.assertRaisesRegex(ValueError, "declared phase order"):
+            build_canonical_record(
+                out_of_order, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+            )
+
     def test_maps_explicit_serve_type_and_spin_from_racket_contact(self):
         parsed = copy.deepcopy(PARSED)
         parsed["contact_tracks"][0]["track_attributes"] = {
