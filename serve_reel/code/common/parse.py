@@ -9,6 +9,13 @@ def _track_attributes(track):
     return {a.get("name", ""): (a.text or "").strip() for a in track.findall("attribute")}
 
 
+def _shape_attributes(shape):
+    """Preserve non-geometric CVAT shape attributes as their original strings."""
+    geometry_fields = {"frame", "label", "points", "cx", "cy", "rx", "ry"}
+    return {key: value for key, value in shape.attrib.items()
+            if key not in geometry_fields}
+
+
 def _point_values(shape):
     raw = shape.get("points", "")
     values = [float(v) for v in raw.split(",") if v.strip()]
@@ -49,12 +56,12 @@ def parse_cvat_xml(xml_path, total_frames):
         raise ValueError("Expected a CVAT video 1.1 <annotations> document")
 
     out = {
-        "court": {}, "court_status": {},
+        "court": {}, "court_status": {}, "court_tracks": {},
         "skel": {}, "skel_status": {},
         "rack": {}, "rack_status": {},
         "ball": {}, "ball_status": {}, "ball_tracks": {},
-        "ballc": {}, "ballc_status": {},
-        "face": {}, "face_status": {},
+        "ballc": {}, "ballc_status": {}, "ballc_shape_attributes": {},
+        "face": {}, "face_status": {}, "face_tracks": {},
         "contacts": [], "contact_status": [],
         "player_tracks": {}, "racket_tracks": {},
         "track_metadata": [], "source_format": "CVAT for video 1.1",
@@ -73,8 +80,9 @@ def parse_cvat_xml(xml_path, total_frames):
         })
 
         if label == "P_player_skeleton":
-            player = {"track_id": track_id, "attributes": attrs,
-                      "keypoints": {}, "visibility": {}, "occlusion_flags": {}}
+            player = {"track_id": track_id, "label": label, "attributes": attrs,
+                      "keypoints": {}, "visibility": {}, "occlusion_flags": {},
+                      "shape_attributes": {}}
             for skeleton in track.findall("skeleton"):
                 frame = int(skeleton.get("frame"))
                 for point in skeleton.findall("points"):
@@ -87,6 +95,7 @@ def parse_cvat_xml(xml_path, total_frames):
                     player["occlusion_flags"].setdefault(name, {})[frame] = {
                         "outside": outside, "occluded": occluded
                     }
+                    player["shape_attributes"].setdefault(name, {})[frame] = _shape_attributes(point)
                     if first_player:
                         _write_point(out["skel"], out["skel_status"], name,
                                      frame, point, total_frames)
@@ -94,8 +103,8 @@ def parse_cvat_xml(xml_path, total_frames):
             first_player = False
 
         elif label == "R_racket_skeleton":
-            racket = {"track_id": track_id, "attributes": attrs,
-                      "keypoints": {}, "visibility": {}}
+            racket = {"track_id": track_id, "label": label, "attributes": attrs,
+                      "keypoints": {}, "visibility": {}, "shape_attributes": {}}
             for skeleton in track.findall("skeleton"):
                 frame = int(skeleton.get("frame"))
                 for point in skeleton.findall("points"):
@@ -105,6 +114,7 @@ def parse_cvat_xml(xml_path, total_frames):
                         raise ValueError("CVAT frame %d outside [0, %d)" % (frame, total_frames))
                     a, st = _point_series(racket["keypoints"], racket["visibility"], name, total_frames)
                     a[frame], st[frame] = values[:2], visibility
+                    racket["shape_attributes"].setdefault(name, {})[frame] = _shape_attributes(point)
                     if first_racket:
                         _write_point(out["rack"], out["rack_status"], name,
                                      frame, point, total_frames)
@@ -112,6 +122,8 @@ def parse_cvat_xml(xml_path, total_frames):
             first_racket = False
 
         elif label == "C_structured_court":
+            court_track = {"track_id": track_id, "label": label, "attributes": attrs,
+                           "keypoints": {}, "visibility": {}, "shape_attributes": {}}
             for skeleton in track.findall("skeleton"):
                 frame = int(skeleton.get("frame"))
                 for point in skeleton.findall("points"):
@@ -119,13 +131,17 @@ def parse_cvat_xml(xml_path, total_frames):
                     values, visibility, outside, occluded = _point_values(point)
                     if frame < 0 or frame >= total_frames:
                         raise ValueError("CVAT frame %d outside [0, %d)" % (frame, total_frames))
+                    coords, statuses = _point_series(court_track["keypoints"], court_track["visibility"], name, total_frames)
+                    coords[frame], statuses[frame] = values[:2], visibility
+                    court_track["shape_attributes"].setdefault(name, {})[frame] = _shape_attributes(point)
                     if first_court and frame == 0:
                         out["court"][name] = np.asarray(values[:2], dtype=float)
                         out["court_status"][name] = visibility
+            out["court_tracks"][track_id] = court_track
             first_court = False
 
         elif label == "B_ball":
-            track_ball, track_status = {}, {}
+            track_ball, track_status, track_shape_attributes = {}, {}, {}
             for ellipse in track.findall("ellipse"):
                 frame = int(ellipse.get("frame"))
                 if frame < 0 or frame >= total_frames:
@@ -137,12 +153,16 @@ def parse_cvat_xml(xml_path, total_frames):
                     float(ellipse.get("rx")), float(ellipse.get("ry")), int(outside)
                 )
                 track_status[frame] = "outside" if outside else ("occluded" if occluded else "visible")
+                track_shape_attributes[frame] = _shape_attributes(ellipse)
             out["ball_tracks"][track_id] = {
-                "track_id": track_id, "attributes": attrs,
-                "ellipses": track_ball, "visibility": track_status
+                "track_id": track_id, "label": label, "attributes": attrs,
+                "ellipses": track_ball, "visibility": track_status,
+                "shape_attributes": track_shape_attributes
             }
 
         elif label == "R_racket_face":
+            face_track = {"track_id": track_id, "label": label, "attributes": attrs,
+                          "ellipses": {}, "visibility": {}, "shape_attributes": {}}
             for ellipse in track.findall("ellipse"):
                 frame = int(ellipse.get("frame"))
                 if frame < 0 or frame >= total_frames:
@@ -155,6 +175,10 @@ def parse_cvat_xml(xml_path, total_frames):
                     float(ellipse.get("rotation", "0"))
                 )
                 out["face_status"][frame] = "outside" if outside else ("occluded" if occluded else "visible")
+                face_track["ellipses"][frame] = out["face"][frame]
+                face_track["visibility"][frame] = out["face_status"][frame]
+                face_track["shape_attributes"][frame] = _shape_attributes(ellipse)
+            out["face_tracks"][track_id] = face_track
 
         elif label == "B_ball_center":
             for point in track.findall("points"):
@@ -164,6 +188,7 @@ def parse_cvat_xml(xml_path, total_frames):
                     raise ValueError("CVAT frame %d outside [0, %d)" % (frame, total_frames))
                 out["ballc"][frame] = values[:2]
                 out["ballc_status"][frame] = visibility
+                out["ballc_shape_attributes"][frame] = _shape_attributes(point)
 
         elif label.startswith("B_contact"):
             for point in track.findall("points"):
@@ -175,7 +200,8 @@ def parse_cvat_xml(xml_path, total_frames):
                     out["contacts"].append((label, frame, values[:2]))
                 out["contact_status"].append({
                     "label": label, "frame": frame, "visibility": visibility,
-                    "outside": outside, "occluded": occluded, "track_id": track_id
+                    "outside": outside, "occluded": occluded, "track_id": track_id,
+                    "track_attributes": attrs, "shape_attributes": _shape_attributes(point)
                 })
 
     contacts = [c for c in out["contacts"] if c[0] == "B_contact_racket"]
