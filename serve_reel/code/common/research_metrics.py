@@ -195,6 +195,14 @@ def validate_metric_result_bundle(*, baseline, metric, experiment, protocol,
     if status == "computed" and policy.get("reporting_required") is True:
         _add(errors, uncertainty.get("method") != "none",
              "Metric requires uncertainty reporting for computed results")
+        policy_method = policy.get("method")
+        if policy_method not in (None, "none", "custom"):
+            _add(errors, uncertainty.get("method") == policy_method,
+                 "Metric Result uncertainty method does not match Metric policy")
+        policy_level = policy.get("confidence_level")
+        if policy_level is not None:
+            _add(errors, uncertainty.get("confidence_level") == policy_level,
+                 "Metric Result confidence level does not match Metric policy")
     if uncertainty.get("method") in ("confidence_interval", "bootstrap"):
         lower, upper = uncertainty.get("lower"), uncertainty.get("upper")
         _add(errors, isinstance(lower, (int, float)) and isinstance(upper, (int, float)),
