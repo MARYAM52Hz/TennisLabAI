@@ -176,6 +176,57 @@ class CanonicalExportTests(unittest.TestCase):
                 image_width_px=100, image_height_px=80,
             )
 
+    def test_maps_explicit_serve_type_and_spin_from_racket_contact(self):
+        parsed = copy.deepcopy(PARSED)
+        parsed["contact_tracks"][0]["track_attributes"] = {
+            "stroke_type": "serve_slice",
+            "spin": "topspin",
+            "grip_type": "Continental",
+        }
+        result = build_canonical_record(
+            parsed, record_context=CONTEXT, stream_id="video-side-001",
+            frame_timestamps_s=[0.0, 0.033, 0.08],
+            image_width_px=100, image_height_px=80,
+        )
+        self.assertEqual(result["serve_context"]["serve_type"], "slice")
+        self.assertEqual(result["serve_context"]["spin"], "topspin")
+        self.assertEqual(result["serve_context"]["source"]["kind"], "imported")
+        # Unmapped source attributes remain available on the contact observation.
+        contact = next(
+            item for item in result["annotations"]
+            if item["source_metadata"]["label"] == "B_contact_racket"
+        )
+        self.assertEqual(
+            contact["source_metadata"]["track_attributes"]["grip_type"],
+            "Continental",
+        )
+
+    def test_rejects_conflicting_serve_type_across_contact_tracks(self):
+        parsed = copy.deepcopy(PARSED)
+        second = copy.deepcopy(parsed["contact_tracks"][0])
+        second["track_id"] = "42"
+        second["track_attributes"] = {"stroke_type": "serve_flat"}
+        parsed["contact_tracks"][0]["track_attributes"] = {"stroke_type": "serve_slice"}
+        parsed["contact_tracks"].append(second)
+        with self.assertRaisesRegex(ValueError, "Conflicting CVAT.*stroke_type"):
+            build_canonical_record(
+                parsed, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+            )
+
+    def test_rejects_conflict_with_caller_supplied_serve_context(self):
+        parsed = copy.deepcopy(PARSED)
+        parsed["contact_tracks"][0]["track_attributes"] = {"stroke_type": "serve_slice"}
+        context = copy.deepcopy(CONTEXT)
+        context["serve_context"] = {"serve_type": "kick"}
+        with self.assertRaisesRegex(ValueError, "serve_context.serve_type conflicts"):
+            build_canonical_record(
+                parsed, record_context=context, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+            )
+
     def test_rejects_unknown_stream(self):
         with self.assertRaisesRegex(ValueError, "stream_id"):
             build_canonical_record(
