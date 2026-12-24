@@ -64,3 +64,8 @@ EN: two-pass libx264 slow, target bitrate computed from duration so the file sta
 * `--height` default is now "not given" (1.80 assumed, grade capped); `job.json` keys added: `charts`, `height_given`, `qc_badge`.
 * Specification of video/label standards and calibration methods: `docs/INPUT_STANDARDS_AND_CALIBRATION.md` (= kit `INPUT_STANDARDS_AND_CALIBRATION.md`).
 * Changing `charts` after a build changes segment start indices: delete `fin_en/` and `fin_fa/` before `--from build`.
+
+
+## 5. Research quality, validation and reporting
+
+The research-assessment builders in `code/common/research_assessment.py` create versioned sidecar artifacts for dataset quality, task-specific eligibility, scientific validation and research-report manifests. They do not replace the legacy `qc.json` / `qc.md` diagnostics, run image-quality models, or confer scientific approval. See [RESEARCH_QUALITY_VALIDATION.md](RESEARCH_QUALITY_VALIDATION.md) for the implemented boundary and remaining work.
