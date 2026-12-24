@@ -36,3 +36,8 @@ A valid split must cover every record in the Snapshot exactly once, with no reco
 - Cross-artifact validation does not establish annotation correctness, reference-standard quality, model validity or causal inference.
 - A frozen protocol whose test results were accessed before freeze is flagged as compromised for confirmatory interpretation; exploratory reporting may still be possible with explicit qualification.
 - The module is a validation layer, not yet a persistent database registry or experiment scheduler.
+
+
+## Baseline and Metric Registry integration
+
+The companion Protocol repository defines versioned Baseline, Metric and Metric Result contracts. A Run pins its Baseline definition in `method.baseline_ref`; frozen Protocol outcomes pin exact Metric definitions in `metric_definition_ref`. Trial-specific results link the exact Run, Trial, Snapshot and Split. Cross-artifact checks are implemented in [RESEARCH_METRICS.md](RESEARCH_METRICS.md) and `serve_reel/code/common/research_metrics.py`.
