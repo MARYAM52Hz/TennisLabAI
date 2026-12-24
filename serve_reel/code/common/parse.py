@@ -64,12 +64,32 @@ def parse_cvat_xml(xml_path, total_frames):
         "ball_center_tracks": {},
         "face": {}, "face_status": {}, "face_tracks": {},
         "contacts": [], "contact_status": [], "contact_tracks": [],
+        "frame_tags": [],
         "player_tracks": {}, "racket_tracks": {},
         "track_metadata": [], "source_format": "CVAT for video 1.1",
         "source_coordinate_space": "original_image_px",
         "legacy_coordinate_space": "original_image_px",
         "legacy_transform": {"scale": 1.0, "horizontal_mirror": False},
     }
+    # CVAT video tags are frame-level annotations, not temporal tracks.
+    # Preserve them losslessly; interval-phase interpretation belongs to an
+    # explicit downstream mapping policy.
+    for tag in root.findall("tag"):
+        frame_value = tag.get("frame")
+        if frame_value is None:
+            raise ValueError("CVAT frame tag is missing its frame index")
+        frame = int(frame_value)
+        if frame < 0 or frame >= total_frames:
+            raise ValueError("CVAT frame tag %d outside [0, %d)" % (frame, total_frames))
+        out["frame_tags"].append({
+            "label": tag.get("label", ""),
+            "frame": frame,
+            "source": tag.get("source"),
+            "group": tag.get("group"),
+            "xml_attributes": dict(tag.attrib),
+            "attributes": _track_attributes(tag),
+        })
+
     first_player = first_racket = first_court = True
 
     for track_index, track in enumerate(root.findall("track")):
