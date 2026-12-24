@@ -178,6 +178,7 @@ class CanonicalExportTests(unittest.TestCase):
 
     def test_maps_explicit_phase_boundary_pairs_to_half_open_intervals(self):
         parsed = copy.deepcopy(PARSED)
+        parsed["player_tracks"]["7"]["attributes"]["player_id"] = "2"
         parsed["frame_tags"] = [
             {"label": "E_serve_phase_start", "frame": 0,
              "attributes": {"phase_type": "loading", "player_id": "2"}},
@@ -188,6 +189,7 @@ class CanonicalExportTests(unittest.TestCase):
             parsed, record_context=CONTEXT, stream_id="video-side-001",
             frame_timestamps_s=[0.0, 0.033, 0.08],
             image_width_px=100, image_height_px=80,
+            participant_id_by_track={"7": "player-001"},
         )
         self.assertEqual(len(result["phases"]), 1)
         phase = result["phases"][0]
@@ -195,7 +197,7 @@ class CanonicalExportTests(unittest.TestCase):
         self.assertEqual(phase["start_timestamp_s"], 0.0)
         self.assertEqual(phase["end_timestamp_s"], 0.08)
         self.assertEqual(phase["source"]["kind"], "imported")
-        self.assertNotIn("participant_id", phase)
+        self.assertEqual(phase["participant_id"], "player-001")
 
     def test_rejects_unmatched_duplicate_legacy_and_invalid_phase_boundaries(self):
         base = copy.deepcopy(PARSED)
@@ -240,6 +242,37 @@ class CanonicalExportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires a supported phase_type"):
             build_canonical_record(
                 unknown, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+            )
+
+    def test_rejects_phase_export_without_explicit_participant_mapping(self):
+        parsed = copy.deepcopy(PARSED)
+        parsed["player_tracks"]["7"]["attributes"]["player_id"] = "2"
+        parsed["frame_tags"] = [
+            {"label": "E_serve_phase_start", "frame": 0,
+             "attributes": {"phase_type": "loading", "player_id": "2"}},
+            {"label": "E_serve_phase_end", "frame": 2,
+             "attributes": {"phase_type": "loading", "player_id": "2"}},
+        ]
+        with self.assertRaisesRegex(ValueError, "No explicit participant_id_by_track"):
+            build_canonical_record(
+                parsed, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+            )
+
+    def test_rejects_phase_export_when_player_id_is_unknown(self):
+        parsed = copy.deepcopy(PARSED)
+        parsed["frame_tags"] = [
+            {"label": "E_serve_phase_start", "frame": 0,
+             "attributes": {"phase_type": "loading", "player_id": "unknown"}},
+            {"label": "E_serve_phase_end", "frame": 2,
+             "attributes": {"phase_type": "loading", "player_id": "unknown"}},
+        ]
+        with self.assertRaisesRegex(ValueError, "requires a known player_id"):
+            build_canonical_record(
+                parsed, record_context=CONTEXT, stream_id="video-side-001",
                 frame_timestamps_s=[0.0, 0.033, 0.08],
                 image_width_px=100, image_height_px=80,
             )
