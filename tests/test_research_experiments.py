@@ -40,6 +40,26 @@ class ResearchExperimentValidationTests(unittest.TestCase):
             trials=[self.trial],
         )
 
+
+    def test_protocol_examples_validate_against_pinned_schema(self):
+        schema_path = PROTOCOL_ROOT / "schema" / "research_experiment.schema.json"
+        if not schema_path.is_file():
+            self.skipTest("Protocol experiment schema not checked out")
+        from jsonschema import Draft202012Validator
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        validator = Draft202012Validator(schema)
+        for name in (
+            "experiment.example.json",
+            "experiment_protocol.example.json",
+            "dataset_snapshot.example.json",
+            "split_manifest.example.json",
+            "run.example.json",
+            "trial.example.json",
+        ):
+            candidate = load_example(name)
+            with self.subTest(name=name):
+                self.assertEqual(list(validator.iter_errors(candidate)), [])
+
     def test_examples_form_a_valid_bundle(self):
         self.assertEqual(self.validate(), [])
 
