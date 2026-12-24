@@ -83,6 +83,30 @@ def _ellipse_geometry(values, width, height, shape_attrs):
     }
 
 
+def _infer_parser_frame_count(parsed):
+    lengths = []
+    for group_name in ("player_tracks", "racket_tracks", "court_tracks"):
+        for track in parsed.get(group_name, {}).values():
+            for series in track.get("keypoints", {}).values():
+                lengths.append(len(series))
+    for group_name in ("ball_tracks",):
+        for track in parsed.get(group_name, {}).values():
+            frames = list(track.get("ellipses", {}).keys())
+            if frames:
+                lengths.append(max(int(frame) for frame in frames) + 1)
+    for track in parsed.get("ball_center_tracks", {}).values():
+        frames = list(track.get("points", {}).keys())
+        if frames:
+            lengths.append(max(int(frame) for frame in frames) + 1)
+    for track in parsed.get("face_tracks", {}).values():
+        frames = list(track.get("ellipses", {}).keys())
+        if frames:
+            lengths.append(max(int(frame) for frame in frames) + 1)
+    for contact in parsed.get("contact_tracks", []):
+        lengths.append(int(contact["frame"]) + 1)
+    return max(lengths) if lengths else None
+
+
 def _validate_context(record, stream_id, timestamps, width, height):
     required = ("schema_version", "record_id", "dataset", "acquisition_session",
                 "video_streams", "provenance", "serve_windows")
@@ -119,6 +143,12 @@ def build_canonical_record(parsed, *, record_context, stream_id,
     timestamps = [float(value) for value in frame_timestamps_s]
     width, height = image_width_px, image_height_px
     _validate_context(record, stream_id, timestamps, width, height)
+    expected_frames = _infer_parser_frame_count(parsed)
+    if expected_frames is not None and len(timestamps) != expected_frames:
+        raise ValueError(
+            "frame_timestamps_s must contain one timestamp per parser frame "
+            "(expected %d, got %d)" % (expected_frames, len(timestamps))
+        )
     record.setdefault("annotations", [])
     record.setdefault("events", [])
     record.setdefault("phases", [])
