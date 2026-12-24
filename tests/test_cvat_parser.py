@@ -19,6 +19,14 @@ FIXTURE = """<?xml version="1.0"?>
     <attribute name="player_id">2</attribute>
     <attribute name="stage">loading</attribute>
   </tag>
+  <tag label="E_serve_phase_start" frame="0" source="manual">
+    <attribute name="player_id">2</attribute>
+    <attribute name="phase_type">loading</attribute>
+  </tag>
+  <tag label="E_serve_phase_end" frame="2" source="manual">
+    <attribute name="player_id">2</attribute>
+    <attribute name="phase_type">loading</attribute>
+  </tag>
   <track id="10" label="P_player_skeleton">
     <attribute name="player_id">2</attribute>
     <skeleton frame="0">
@@ -84,7 +92,7 @@ class CvatParserTests(unittest.TestCase):
 
     def test_preserves_frame_level_tags_and_attributes(self):
         result = self.parse_fixture()
-        self.assertEqual(len(result["frame_tags"]), 2)
+        self.assertEqual(len(result["frame_tags"]), 4)
         first = result["frame_tags"][0]
         self.assertEqual(first["label"], "E_serve_stage")
         self.assertEqual(first["frame"], 0)
@@ -92,6 +100,10 @@ class CvatParserTests(unittest.TestCase):
         self.assertEqual(first["group"], "5")
         self.assertEqual(first["attributes"], {"player_id": "2", "stage": "start"})
         self.assertEqual(result["frame_tags"][1]["attributes"]["stage"], "loading")
+        self.assertEqual(result["frame_tags"][2]["label"], "E_serve_phase_start")
+        self.assertEqual(result["frame_tags"][2]["attributes"]["phase_type"], "loading")
+        self.assertEqual(result["frame_tags"][3]["label"], "E_serve_phase_end")
+        self.assertEqual(result["frame_tags"][3]["frame"], 2)
 
     def test_rejects_out_of_range_frame_tag(self):
         xml = FIXTURE.replace('label="E_serve_stage" frame="1"', 'label="E_serve_stage" frame="3"', 1)
