@@ -16,6 +16,20 @@ The CVAT parser now keeps the existing labels.pkl interface while adding loss-aw
 
 The preparation path also transforms ball-centre points with the legacy image transform and rejects multiple player or racket tracks until the downstream biomechanics path supports explicit participant and equipment association.
 
+## Canonical exporter now implemented in this branch
+
+The new `serve_reel/code/common/canonical_export.py` module converts loss-aware parser output into canonical observations and events without changing the legacy `labels.pkl` contract.
+
+- The caller must supply a complete record context, target video stream ID, decoded-frame timestamps, and original image dimensions. The adapter rejects missing stream metadata, invalid dimensions, non-monotonic timestamps, and frame references without timestamps.
+- Player and racket keypoints, temporal court keypoints, ball ellipses, racket-face ellipses, ball-centre points, and contact points become separate observations.
+- Every observation retains the original CVAT label, shape family, track attributes, and per-shape attributes in optional `source_metadata`.
+- Missing/not-annotated keypoints are omitted rather than emitted as fabricated (0, 0) coordinates; a real visible point at (0, 0) is retained.
+- Imported observations default to `source.kind=imported` and `review_status=unreviewed`. CVAT XML does not establish annotator identity or human approval.
+- A visible `B_contact_racket` or `B_contact_ground` point creates the corresponding event with an evidence-observation reference. Non-visible contact points remain observations but do not create a confirmed event.
+- Explicit participant mapping can be supplied by the caller; the adapter does not infer participant identity from a default-looking CVAT attribute.
+
+The parser now also preserves all `B_ball_center` tracks and contact-track records, and retains per-frame court tracks while keeping the legacy frame-0 `court` view unchanged.
+
 ## Compatibility boundary
 
 The parser is not yet a full Canonical Research Record exporter. The following remain legacy or incomplete:
@@ -24,11 +38,11 @@ The parser is not yet a full Canonical Research Record exporter. The following r
 |---|---|---|
 | Player pose | Legacy 18-joint analysis subset; parser preserves extra CVAT points | Explicit COCO-17 and biomechanics projections with named mappings |
 | Multiple players / rackets | All tracks preserved by parser; preparation rejects more than one player or racket track | Participant/role selection and object association |
-| Court | Back-view points read from frame 0 | Temporal court evidence and moving-camera calibration |
+| Court | Canonical parser track retains per-frame court points; legacy analysis view remains frame 0 | Court geometry inference, uncertainty and moving-camera calibration |
 | Ball | All tracks retained; one contact-associated track feeds legacy pipeline | Explicit object/event relations and ambiguity reporting |
-| Timing | Back uses container PTS; side uses a 30 Hz unique-frame time base | Preserve source PTS mapping through unique-frame sampling and quantify timing uncertainty |
+| Timing | Adapter requires caller-supplied frame timestamps; no FPS-based guessing | Wire exact source PTS mapping through side-view unique-frame sampling and quantify timing uncertainty |
 | IMU | Not consumed by serve_reel | Separate sensor-stream ingestion and synchronization adapter |
-| Canonical JSON | No direct CVAT-to-canonical exporter yet | Implement exporter and validate every output against the Protocol JSON Schema |
+| Canonical JSON | Explicit adapter exists; synthetic adapter tests pass | Validate adapter output against the shared Protocol JSON Schema and add real-export integration coverage |
 | QC | Existing reel QC is a pipeline-specific trust report | Keep diagnostic components separate; do not claim a validated composite reliability score |
 
 ## Scientific constraints
