@@ -1,0 +1,251 @@
+"""Build a Canonical Research Record from loss-aware CVAT parser output.
+
+This adapter is separate from the legacy labels.pkl analysis path. Callers must
+supply record/session/video metadata and presentation timestamps; the adapter
+never guesses acquisition provenance, frame timing, participant identity, serve
+windows, or review approval.
+"""
+from copy import deepcopy
+import math
+from urllib.parse import quote
+
+
+def _stable_id(*parts):
+    return ":".join(quote(str(part), safe="-_.") for part in parts)
+
+
+def _track_attributes(track):
+    return {str(k): str(v) for k, v in (track.get("attributes") or {}).items()}
+
+
+def _source_metadata(source_format, label, shape_type, track_attrs, shape_attrs):
+    return {
+        "format": source_format,
+        "label": label,
+        "shape_type": shape_type,
+        "track_attributes": {str(k): str(v) for k, v in (track_attrs or {}).items()},
+        "shape_attributes": {str(k): str(v) for k, v in (shape_attrs or {}).items()},
+    }
+
+
+def _source():
+    # CVAT XML alone does not establish who created or interpolated a shape.
+    return {
+        "kind": "imported", "tool": "CVAT", "model_id": None,
+        "annotator_id": None, "created_at": None, "confidence": None,
+        "confidence_semantics": None,
+    }
+
+
+def _observation(*, observation_id, stream_id, frame, timestamp_s, object_id,
+                 category, track_id, participant_id, keypoint_name, geometry,
+                 visibility, source_metadata):
+    return {
+        "observation_id": observation_id,
+        "stream_id": stream_id,
+        "frame_index": int(frame),
+        "timestamp_s": float(timestamp_s),
+        "object": {
+            "object_id": object_id, "category": category,
+            "track_id": str(track_id) if track_id is not None else None,
+            "participant_id": participant_id, "keypoint_name": keypoint_name,
+        },
+        "geometry": geometry,
+        "visibility": visibility,
+        "source": _source(),
+        "review_status": "unreviewed",
+        "supersedes_observation_id": None,
+        "uncertainty": None,
+        "source_metadata": source_metadata,
+    }
+
+
+def _point_geometry(xy, width, height):
+    return {
+        "type": "point", "coordinate_space": "original_image_px",
+        "image_width_px": int(width), "image_height_px": int(height),
+        "data": {"x": float(xy[0]), "y": float(xy[1])},
+    }
+
+
+def _ellipse_geometry(values, width, height, shape_attrs):
+    cx, cy, rx, ry = [float(v) for v in values[:4]]
+    data = {"cx": cx, "cy": cy, "rx": rx, "ry": ry}
+    if "rotation" in shape_attrs:
+        try:
+            data["rotation"] = float(shape_attrs["rotation"])
+        except (TypeError, ValueError):
+            pass
+    return {
+        "type": "ellipse", "coordinate_space": "original_image_px",
+        "image_width_px": int(width), "image_height_px": int(height),
+        "data": data,
+    }
+
+
+def _validate_context(record, stream_id, timestamps, width, height):
+    required = ("schema_version", "record_id", "dataset", "acquisition_session",
+                "video_streams", "provenance", "serve_windows")
+    missing = [key for key in required if key not in record]
+    if missing:
+        raise ValueError("record_context missing required fields: " + ", ".join(missing))
+    if not any(item.get("stream_id") == stream_id for item in record["video_streams"]):
+        raise ValueError("stream_id is not present in record_context.video_streams")
+    if not isinstance(width, int) or width <= 0 or not isinstance(height, int) or height <= 0:
+        raise ValueError("image_width_px and image_height_px must be positive integers")
+    if not timestamps:
+        raise ValueError("frame_timestamps_s must contain one timestamp per decoded frame")
+    previous = None
+    for index, value in enumerate(timestamps):
+        value = float(value)
+        if not math.isfinite(value) or value < 0:
+            raise ValueError("frame timestamp %d must be finite and non-negative" % index)
+        if previous is not None and value < previous:
+            raise ValueError("frame_timestamps_s must be monotonically non-decreasing")
+        previous = value
+
+
+def build_canonical_record(parsed, *, record_context, stream_id,
+                           frame_timestamps_s, image_width_px, image_height_px,
+                           participant_id_by_track=None):
+    """Convert parser output into canonical observations and events for one stream.
+
+    record_context supplies dataset, acquisition session, video stream, serve
+    window(s), provenance and any already-reviewed phases/events. The timestamp
+    sequence must align with CVAT frame indices and come from presentation
+    timestamps or an explicitly declared timing derivation.
+    """
+    record = deepcopy(record_context)
+    timestamps = [float(value) for value in frame_timestamps_s]
+    width, height = image_width_px, image_height_px
+    _validate_context(record, stream_id, timestamps, width, height)
+    record.setdefault("annotations", [])
+    record.setdefault("events", [])
+    record.setdefault("phases", [])
+    participants = participant_id_by_track or {}
+    source_format = parsed.get("source_format", "CVAT for video 1.1")
+    if source_format != "CVAT for video 1.1":
+        raise ValueError("Unsupported source format: %s" % source_format)
+
+    def timestamp(frame):
+        if frame < 0 or frame >= len(timestamps):
+            raise ValueError("CVAT frame %d has no supplied timestamp" % frame)
+        return timestamps[frame]
+
+    def append_point_track(track, category, label):
+        track_id = str(track["track_id"])
+        attrs = _track_attributes(track)
+        for name, coordinates in track.get("keypoints", {}).items():
+            statuses = track.get("visibility", {}).get(name, [])
+            shapes = track.get("shape_attributes", {}).get(name, {})
+            for frame, xy in enumerate(coordinates):
+                visibility = str(statuses[frame]) if frame < len(statuses) else "not_annotated"
+                if visibility == "not_annotated":
+                    continue
+                if visibility not in ("visible", "occluded", "outside", "uncertain"):
+                    visibility = "uncertain"
+                shape_attrs = shapes.get(frame, {}) if isinstance(shapes, dict) else {}
+                object_id = _stable_id(category, track_id, name)
+                record["annotations"].append(_observation(
+                    observation_id=_stable_id("obs", stream_id, category, track_id, name, frame),
+                    stream_id=stream_id, frame=frame, timestamp_s=timestamp(frame),
+                    object_id=object_id, category=category, track_id=track_id,
+                    participant_id=participants.get(track_id), keypoint_name=name,
+                    geometry=_point_geometry(xy, width, height), visibility=visibility,
+                    source_metadata=_source_metadata(source_format, label, "skeleton", attrs, shape_attrs),
+                ))
+
+    for track in parsed.get("player_tracks", {}).values():
+        for name in track.get("keypoints", {}):
+            category = "hand_keypoint" if name.endswith(("_index", "_thumb")) else "body_keypoint"
+            append_point_track(track, category, track.get("label", "P_player_skeleton"))
+
+    for track in parsed.get("racket_tracks", {}).values():
+        append_point_track(track, "racket_part", track.get("label", "R_racket_skeleton"))
+
+    for track in parsed.get("court_tracks", {}).values():
+        append_point_track(track, "court", track.get("label", "C_structured_court"))
+
+    for track_id, track in parsed.get("ball_tracks", {}).items():
+        attrs = _track_attributes(track)
+        for frame, ellipse in track.get("ellipses", {}).items():
+            frame = int(frame)
+            visibility = track.get("visibility", {}).get(frame, "uncertain")
+            if visibility not in ("visible", "occluded", "outside", "uncertain"):
+                visibility = "uncertain"
+            shape_attrs = {str(k): str(v) for k, v in track.get("shape_attributes", {}).get(frame, {}).items()}
+            record["annotations"].append(_observation(
+                observation_id=_stable_id("obs", stream_id, "ball", track_id, frame),
+                stream_id=stream_id, frame=frame, timestamp_s=timestamp(frame),
+                object_id=_stable_id("ball", track_id), category="ball", track_id=track_id,
+                participant_id=None, keypoint_name=None,
+                geometry=_ellipse_geometry(ellipse, width, height, shape_attrs),
+                visibility=visibility,
+                source_metadata=_source_metadata(source_format, track.get("label", "B_ball"),
+                                                 "ellipse", attrs, shape_attrs),
+            ))
+
+    for track_id, track in parsed.get("face_tracks", {}).items():
+        attrs = _track_attributes(track)
+        for frame, ellipse in track.get("ellipses", {}).items():
+            frame = int(frame)
+            visibility = track.get("visibility", {}).get(frame, "uncertain")
+            shape_attrs = {str(k): str(v) for k, v in track.get("shape_attributes", {}).get(frame, {}).items()}
+            record["annotations"].append(_observation(
+                observation_id=_stable_id("obs", stream_id, "racket_face", track_id, frame),
+                stream_id=stream_id, frame=frame, timestamp_s=timestamp(frame),
+                object_id=_stable_id("racket_face", track_id), category="racket_part",
+                track_id=track_id, participant_id=None, keypoint_name=None,
+                geometry=_ellipse_geometry(ellipse, width, height, shape_attrs),
+                visibility=visibility if visibility in ("visible", "occluded", "outside", "uncertain") else "uncertain",
+                source_metadata=_source_metadata(source_format, track.get("label", "R_racket_face"),
+                                                 "ellipse", attrs, shape_attrs),
+            ))
+
+    for track_id, track in parsed.get("ball_center_tracks", {}).items():
+        attrs = _track_attributes(track)
+        for frame, xy in track.get("points", {}).items():
+            frame = int(frame)
+            visibility = track.get("visibility", {}).get(frame, "uncertain")
+            shape_attrs = {str(k): str(v) for k, v in track.get("shape_attributes", {}).get(frame, {}).items()}
+            record["annotations"].append(_observation(
+                observation_id=_stable_id("obs", stream_id, "ball_center", track_id, frame),
+                stream_id=stream_id, frame=frame, timestamp_s=timestamp(frame),
+                object_id=_stable_id("ball_center", track_id), category="ball",
+                track_id=track_id, participant_id=None, keypoint_name="center",
+                geometry=_point_geometry(xy, width, height),
+                visibility=visibility if visibility in ("visible", "occluded", "outside", "uncertain") else "uncertain",
+                source_metadata=_source_metadata(source_format, track.get("label", "B_ball_center"),
+                                                 "points", attrs, shape_attrs),
+            ))
+
+    for contact in parsed.get("contact_tracks", []):
+        frame = int(contact["frame"])
+        track_id = str(contact["track_id"])
+        label = contact["label"]
+        shape_attrs = {str(k): str(v) for k, v in contact.get("shape_attributes", {}).items()}
+        obs_id = _stable_id("obs", stream_id, "contact", track_id, frame)
+        record["annotations"].append(_observation(
+            observation_id=obs_id, stream_id=stream_id, frame=frame,
+            timestamp_s=timestamp(frame), object_id=_stable_id("contact", track_id),
+            category="other", track_id=track_id, participant_id=None,
+            keypoint_name=None, geometry=_point_geometry(contact["point"], width, height),
+            visibility=contact["visibility"],
+            source_metadata=_source_metadata(source_format, label, "points",
+                                             contact.get("track_attributes", {}), shape_attrs),
+        ))
+        event_type = {
+            "B_contact_racket": "racket_ball_contact",
+            "B_contact_ground": "ball_ground_contact",
+        }.get(label)
+        if event_type and contact["visibility"] == "visible":
+            record["events"].append({
+                "event_id": _stable_id("event", stream_id, event_type, track_id, frame),
+                "event_type": event_type, "stream_id": stream_id,
+                "timestamp_s": timestamp(frame),
+                "participant_id": participants.get(track_id),
+                "evidence_observation_ids": [obs_id],
+                "source": {"kind": "imported", "tool": "CVAT", "model_id": None, "annotator_id": None},
+            })
+
+    return record
