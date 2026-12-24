@@ -149,7 +149,7 @@ def validate_metric_result_bundle(*, baseline, metric, experiment, protocol,
     _add(errors, result_data.get("unit") == metric_unit,
          "Metric Result unit does not match Metric unit")
     aggregation = result_data.get("aggregation")
-    supported = metric.get("aggregation", {}).get("supported_levels", [])
+    supported = metric.get("aggregation", {}).get("supported_methods", [])
     default_aggregation = metric.get("aggregation", {}).get("default_method")
     _add(errors, aggregation == default_aggregation or aggregation in supported,
          "Metric Result aggregation is not supported by the Metric")
