@@ -48,6 +48,26 @@ class CanonicalExportSchemaIntegrationTests(unittest.TestCase):
             ),
         )
 
+    def test_mapped_serve_context_validates_against_protocol_schema(self):
+        import copy
+
+        parsed = copy.deepcopy(PARSED)
+        parsed["contact_tracks"][0]["track_attributes"] = {
+            "stroke_type": "serve_kick",
+            "spin": "flat",
+        }
+        record = build_canonical_record(
+            parsed,
+            record_context=CONTEXT,
+            stream_id="video-side-001",
+            frame_timestamps_s=[0.0, 0.033, 0.08],
+            image_width_px=100,
+            image_height_px=80,
+        )
+        self.assertEqual(record["serve_context"]["serve_type"], "kick")
+        self.assertEqual(record["serve_context"]["spin"], "flat")
+        self.assertEqual(list(self.validator.iter_errors(record)), [])
+
     def test_event_source_uses_protocol_shared_source_definition(self):
         record = build_canonical_record(
             PARSED,
