@@ -151,10 +151,10 @@ class CanonicalExportTests(unittest.TestCase):
         self.assertEqual(center["object"]["keypoint_name"], "center")
 
     def test_rejects_missing_or_nonmonotonic_timestamps(self):
-        with self.assertRaisesRegex(ValueError, "timestamp"):
+        with self.assertRaisesRegex(ValueError, "one timestamp per parser frame"):
             build_canonical_record(
                 PARSED, record_context=CONTEXT, stream_id="video-side-001",
-                frame_timestamps_s=[0.0], image_width_px=100, image_height_px=80,
+                frame_timestamps_s=[0.0, 0.033], image_width_px=100, image_height_px=80,
             )
         with self.assertRaisesRegex(ValueError, "monotonically"):
             build_canonical_record(
