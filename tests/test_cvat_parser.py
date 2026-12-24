@@ -41,8 +41,11 @@ FIXTURE = """<?xml version="1.0"?>
   <track id="32" label="B_ball_center">
     <points frame="0" points="30,40" outside="0" occluded="0"/>
   </track>
+  <track id="33" label="B_ball_center">
+    <points frame="1" points="35,45" outside="0" occluded="1"/>
+  </track>
   <track id="40" label="B_contact_racket">
-    <points frame="0" points="31,40" outside="0" occluded="0"/>
+    <points frame="0" points="31,40" outside="0" occluded="0" keyframe="1"/>
   </track>
   <track id="60" label="C_structured_court">
     <attribute name="court_quality">review</attribute>
@@ -93,6 +96,15 @@ class CvatParserTests(unittest.TestCase):
         self.assertEqual(result["ballc"][0], [30.0, 40.0])
         self.assertEqual(set(result["ball_tracks"]), {"30", "31"})
         self.assertEqual(result["ball"][0][:2], (30.0, 40.0))
+
+    def test_preserves_all_ball_center_and_contact_tracks(self):
+        result = self.parse_fixture()
+        self.assertEqual(set(result["ball_center_tracks"]), {"32", "33"})
+        self.assertEqual(result["ball_center_tracks"]["33"]["points"][1], [35.0, 45.0])
+        self.assertEqual(result["ball_center_tracks"]["33"]["visibility"][1], "occluded")
+        self.assertEqual(len(result["contact_tracks"]), 1)
+        self.assertEqual(result["contact_tracks"][0]["track_id"], "40")
+        self.assertEqual(result["contact_tracks"][0]["shape_attributes"]["keyframe"], "1")
 
     def test_preserves_occluded_face_and_contact_status(self):
         result = self.parse_fixture()
