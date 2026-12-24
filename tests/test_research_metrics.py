@@ -96,6 +96,22 @@ class ResearchMetricValidationTests(unittest.TestCase):
         self.run["environment"]["code_commit"] = self.result["computation"]["code_commit"]
         self.assertEqual(self.validate(), [])
 
+    def test_computed_result_must_follow_metric_uncertainty_policy(self):
+        self.result["status"] = "computed"
+        self.result["result"].update({
+            "value": 4.2, "valid_count": 1200, "excluded_count": 0,
+            "not_evaluated_count": 0
+        })
+        self.uncertainty = self.result["uncertainty"]
+        self.uncertainty.update({
+            "method": "confidence_interval", "confidence_level": 0.95,
+            "lower": 3.9, "upper": 4.5
+        })
+        self.run["status"] = "completed"
+        self.trial["status"] = "completed"
+        self.run["environment"]["code_commit"] = self.result["computation"]["code_commit"]
+        self.assertTrue(any("uncertainty method" in e for e in self.validate()))
+
     def test_rejects_result_from_different_split(self):
         self.result["split_manifest_id"] = "OTHER-SPLIT"
         self.assertTrue(any("Split Manifest" in e for e in self.validate()))
