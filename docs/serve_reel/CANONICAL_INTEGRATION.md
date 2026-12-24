@@ -13,6 +13,7 @@ The CVAT parser now keeps the existing labels.pkl interface while adding loss-aw
 - Face-ellipse and contact visibility metadata.
 - Explicit coordinate-space metadata. Per-track source coordinates remain in original-image pixels; legacy arrays record working-image transforms.
 - A frame-range guard for malformed CVAT exports.
+- Root-level frame tags are preserved with their frame index, label, source, group and child attributes.
 
 The preparation path also transforms ball-centre points with the legacy image transform and rejects multiple player or racket tracks until the downstream biomechanics path supports explicit participant and equipment association.
 
@@ -27,6 +28,8 @@ The new `serve_reel/code/common/canonical_export.py` module converts loss-aware 
 - Imported observations default to `source.kind=imported` and `review_status=unreviewed`. CVAT XML does not establish annotator identity or human approval.
 - A visible `B_contact_racket` or `B_contact_ground` point creates the corresponding event with an evidence-observation reference. Non-visible contact points remain observations but do not create a confirmed event.
 - Explicit participant mapping can be supplied by the caller; the adapter does not infer participant identity from a default-looking CVAT attribute.
+- Explicit `B_contact_racket.stroke_type` values map to canonical `serve_context.serve_type` (`serve_flat` → `flat`, `serve_kick` → `kick`, `serve_slice` → `slice`); `spin` maps when it matches the Protocol vocabulary. Raw attributes remain in `source_metadata`, and conflicting values are rejected.
+- CVAT frame tags are not silently dropped or converted to phase intervals: the exporter currently rejects records containing frame tags until a reviewed mapping policy exists.
 
 The parser now also preserves all `B_ball_center` tracks and contact-track records, and retains per-frame court tracks while keeping the legacy frame-0 `court` view unchanged.
 
@@ -41,8 +44,9 @@ The parser is not yet a full Canonical Research Record exporter. The following r
 | Court | Canonical parser track retains per-frame court points; legacy analysis view remains frame 0 | Court geometry inference, uncertainty and moving-camera calibration |
 | Ball | All tracks retained; one contact-associated track feeds legacy pipeline | Explicit object/event relations and ambiguity reporting |
 | Timing | Adapter requires caller-supplied frame timestamps; no FPS-based guessing | Wire exact source PTS mapping through side-view unique-frame sampling and quantify timing uncertainty |
+| Temporal tags/phases | Parser preserves frame-level tags; exporter rejects unmapped tags | Define and validate a frame-tag-to-interval policy before exporting canonical phases |
 | IMU | Not consumed by serve_reel | Separate sensor-stream ingestion and synchronization adapter |
-| Canonical JSON | Explicit adapter exists; synthetic adapter tests pass | Validate adapter output against the shared Protocol JSON Schema and add real-export integration coverage |
+| Canonical JSON | Exporter output validates against the pinned Protocol JSON Schema in CI | Add live CVAT export coverage and retain schema-version compatibility checks |
 | QC | Existing reel QC is a pipeline-specific trust report | Keep diagnostic components separate; do not claim a validated composite reliability score |
 
 ## Scientific constraints
@@ -53,7 +57,8 @@ The parser is not yet a full Canonical Research Record exporter. The following r
 4. Court homography applies only to points on the court plane. Elevated body, racket and ball coordinates require separate reconstruction methods.
 5. The Field path must not require IMU. Laboratory sensor streams must retain their own sampling clock, calibration and synchronization uncertainty.
 6. A schema-valid JSON record establishes structural conformance, not measurement validity.
+7. CVAT video tags are frame-level annotations. A single `E_serve_stage` tag does not define a phase interval; do not infer start/end times without an explicit, reviewed policy.
 
 ## Verification
 
-The parser regression suite includes synthetic cases for visibility, track identity, ball-centre extraction, contact association and coordinate transforms, plus an integration test against the checked-in 22-keypoint CVAT export. The Protocol repository's current CVAT template has 33 player points; these are not the same taxonomy version. The GitHub Actions run linked to the current branch commit is the authoritative execution record.
+The parser regression suite includes synthetic cases for visibility, track identity, ball-centre extraction, contact association and coordinate transforms, plus an integration test against the checked-in 22-keypoint CVAT export. The Protocol repository's current CVAT template has 33 player points; these are not the same taxonomy version. The current GitHub Actions runs validate parser/exporter behavior and the complete generated record against the pinned Protocol schema. This remains synthetic-fixture validation; no live CVAT UI import/export round-trip or annotation-quality study has been performed.
