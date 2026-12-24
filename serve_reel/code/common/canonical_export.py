@@ -102,6 +102,136 @@ def _map_contact_serve_context(record, parsed):
         record["serve_context"] = context
 
 
+def _map_frame_tags_to_phases(record, parsed, stream_id, timestamps, timestamp):
+    """Convert explicit CVAT phase-boundary tag pairs into canonical intervals."""
+    tags = parsed.get("frame_tags") or []
+    if not tags:
+        return
+
+    start_label = "E_serve_phase_start"
+    end_label = "E_serve_phase_end"
+    allowed_labels = {start_label, end_label}
+    legacy = sorted({
+        str(tag.get("label", "")) for tag in tags
+        if tag.get("label") == "E_serve_stage"
+    })
+    if legacy:
+        raise ValueError(
+            "Legacy E_serve_stage frame tags do not define interval boundaries; "
+            "use paired E_serve_phase_start and E_serve_phase_end tags"
+        )
+
+    unsupported = sorted({
+        str(tag.get("label", "")) for tag in tags
+        if tag.get("label") not in allowed_labels
+    })
+    if unsupported:
+        raise ValueError("Unsupported CVAT frame tag labels: " + ", ".join(unsupported))
+
+    phase_order = {
+        name: index for index, name in enumerate(
+            ("start", "release", "loading", "cocking",
+             "acceleration", "deceleration", "finish")
+        )
+    }
+    boundaries = {}
+    for tag in tags:
+        label = tag.get("label")
+        try:
+            frame = int(tag["frame"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("CVAT phase boundary tag has an invalid frame index")
+        if frame < 0 or frame >= len(timestamps):
+            raise ValueError("CVAT phase boundary frame %d has no supplied timestamp" % frame)
+
+        attrs = tag.get("attributes") or {}
+        phase_type = str(attrs.get("phase_type", "")).strip()
+        player_id = str(attrs.get("player_id", "unknown")).strip() or "unknown"
+        if phase_type not in phase_order:
+            raise ValueError(
+                "CVAT phase boundary at frame %d requires a supported phase_type; got %r"
+                % (frame, phase_type)
+            )
+        key = (player_id, phase_type)
+        side = "start" if label == start_label else "end"
+        pair = boundaries.setdefault(key, {})
+        if side in pair:
+            raise ValueError(
+                "Duplicate %s boundary for player_id=%s phase_type=%s"
+                % (side, player_id, phase_type)
+            )
+        pair[side] = (frame, timestamp(frame))
+
+    intervals_by_player = {}
+    new_phases = []
+    windows = [
+        item for item in record.get("serve_windows", [])
+        if item.get("stream_id") == stream_id
+    ]
+    for (player_id, phase_type), pair in boundaries.items():
+        if "start" not in pair or "end" not in pair:
+            missing = "start" if "start" not in pair else "end"
+            raise ValueError(
+                "Unmatched phase boundary: missing %s for player_id=%s phase_type=%s"
+                % (missing, player_id, phase_type)
+            )
+        start_frame, start_time = pair["start"]
+        end_frame, end_time = pair["end"]
+        if end_time <= start_time:
+            raise ValueError(
+                "Phase interval must have positive duration: player_id=%s phase_type=%s"
+                % (player_id, phase_type)
+            )
+        if not windows:
+            raise ValueError("No serve_window exists for stream_id=%s" % stream_id)
+        if not any(
+            float(window["start_timestamp_s"]) <= start_time
+            and end_time <= float(window["end_timestamp_s"])
+            for window in windows
+        ):
+            raise ValueError(
+                "Phase interval falls outside the declared serve_window: "
+                "player_id=%s phase_type=%s" % (player_id, phase_type)
+            )
+        phase_id = _stable_id("phase", stream_id, player_id, phase_type)
+        new_phases.append({
+            "phase_id": phase_id,
+            "phase_type": phase_type,
+            "stream_id": stream_id,
+            "start_timestamp_s": start_time,
+            "end_timestamp_s": end_time,
+            "source": _event_source(),
+        })
+        intervals_by_player.setdefault(player_id, []).append(
+            (phase_order[phase_type], start_time, end_time, phase_type)
+        )
+
+    existing_ids = {item.get("phase_id") for item in record.get("phases", [])}
+    for phase in new_phases:
+        if phase["phase_id"] in existing_ids:
+            raise ValueError("Phase ID already exists in record_context.phases: " + phase["phase_id"])
+
+    for player_id, intervals in intervals_by_player.items():
+        intervals.sort(key=lambda item: (item[1], item[0]))
+        previous_order = -1
+        previous_end = None
+        for order, start_time, end_time, phase_type in intervals:
+            if order <= previous_order:
+                raise ValueError(
+                    "Serve phases are out of the declared phase order for player_id=%s at %s"
+                    % (player_id, phase_type)
+                )
+            if previous_end is not None and start_time < previous_end:
+                raise ValueError(
+                    "Serve phase intervals overlap for player_id=%s at %s"
+                    % (player_id, phase_type)
+                )
+            previous_order = order
+            previous_end = end_time
+
+    record["phases"].extend(new_phases)
+
+
 def _observation(*, observation_id, stream_id, frame, timestamp_s, object_id,
                  category, track_id, participant_id, keypoint_name, geometry,
                  visibility, source_metadata):
@@ -204,12 +334,6 @@ def build_canonical_record(parsed, *, record_context, stream_id,
     sequence must align with CVAT frame indices and come from presentation
     timestamps or an explicitly declared timing derivation.
     """
-    if parsed.get("frame_tags"):
-        labels = sorted({str(tag.get("label", "")) for tag in parsed["frame_tags"]})
-        raise ValueError(
-            "CVAT frame-level tags are preserved by the parser but are not yet "
-            "mapped to canonical phases/events: " + ", ".join(labels)
-        )
     record = deepcopy(record_context)
     _map_contact_serve_context(record, parsed)
     timestamps = [float(value) for value in frame_timestamps_s]
@@ -233,6 +357,8 @@ def build_canonical_record(parsed, *, record_context, stream_id,
         if frame < 0 or frame >= len(timestamps):
             raise ValueError("CVAT frame %d has no supplied timestamp" % frame)
         return timestamps[frame]
+
+    _map_frame_tags_to_phases(record, parsed, stream_id, timestamps, timestamp)
 
     def append_point_track(track, category, label):
         track_id = str(track["track_id"])
