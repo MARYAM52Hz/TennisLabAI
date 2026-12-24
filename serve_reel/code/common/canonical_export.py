@@ -195,6 +195,7 @@ def _map_frame_tags_to_phases(record, parsed, stream_id, timestamps, timestamp):
             )
         phase_id = _stable_id("phase", stream_id, player_id, phase_type)
         new_phases.append({
+            "_cvat_player_id": player_id,
             "phase_id": phase_id,
             "phase_type": phase_type,
             "stream_id": stream_id,
@@ -228,6 +229,54 @@ def _map_frame_tags_to_phases(record, parsed, stream_id, timestamps, timestamp):
                 )
             previous_order = order
             previous_end = end_time
+
+    # Resolve CVAT's local player selector through an explicit track-to-participant
+    # mapping supplied by the caller. Never treat CVAT player_id as canonical identity.
+    participant_map = {}
+    player_tracks = parsed.get("player_tracks", {})
+    for phase in new_phases:
+        local_player_id = phase.pop("_cvat_player_id")
+        if local_player_id == "unknown":
+            raise ValueError(
+                "CVAT phase boundary requires a known player_id; 'unknown' cannot "
+                "be assigned to a canonical participant"
+            )
+        matching_tracks = [
+            (str(track_id), track)
+            for track_id, track in player_tracks.items()
+            if str((track.get("attributes") or {}).get("player_id", "unknown")).strip()
+            == local_player_id
+        ]
+        if not matching_tracks:
+            raise ValueError(
+                "No P_player_skeleton track matches CVAT phase player_id=%s"
+                % local_player_id
+            )
+        mapped_ids = set()
+        for track_id, _track in matching_tracks:
+            participant_id = participants.get(track_id)
+            if not isinstance(participant_id, str) or not participant_id.strip():
+                raise ValueError(
+                    "No explicit participant_id_by_track mapping for player track %s "
+                    "(CVAT player_id=%s)" % (track_id, local_player_id)
+                )
+            mapped_ids.add(participant_id)
+        if len(mapped_ids) != 1:
+            raise ValueError(
+                "CVAT player_id=%s resolves to conflicting canonical participants: %s"
+                % (local_player_id, ", ".join(sorted(mapped_ids)))
+            )
+        phase["participant_id"] = next(iter(mapped_ids))
+        phase["phase_id"] = _stable_id(
+            "phase", stream_id, phase["participant_id"], phase["phase_type"]
+        )
+
+    existing_ids = {item.get("phase_id") for item in record.get("phases", [])}
+    for phase in new_phases:
+        if phase["phase_id"] in existing_ids:
+            raise ValueError(
+                "Phase ID already exists in record_context.phases: " + phase["phase_id"]
+            )
 
     record["phases"].extend(new_phases)
 
