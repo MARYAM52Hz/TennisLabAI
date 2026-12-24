@@ -44,6 +44,64 @@ def _event_source():
     }
 
 
+def _map_contact_serve_context(record, parsed):
+    """Map only explicitly defined CVAT contact attributes into serve_context."""
+    contact_tracks = [
+        item for item in parsed.get("contact_tracks", [])
+        if item.get("label") == "B_contact_racket"
+    ]
+    if not contact_tracks:
+        return
+
+    mappings = {
+        "stroke_type": ("serve_type", {
+            "serve_flat": "flat",
+            "serve_kick": "kick",
+            "serve_slice": "slice",
+            "unknown": "unknown",
+        }),
+        "spin": ("spin", {
+            "topspin": "topspin",
+            "backspin": "backspin",
+            "flat": "flat",
+            "unknown": "unknown",
+        }),
+    }
+    context = record.get("serve_context")
+    if context is None:
+        context = {}
+    elif not isinstance(context, dict):
+        raise ValueError("record_context.serve_context must be an object")
+
+    mapped_any = False
+    for source_name, (target_name, value_map) in mappings.items():
+        raw_values = [
+            str(item.get("track_attributes", {}).get(source_name, "")).strip()
+            for item in contact_tracks
+        ]
+        raw_values = [value for value in raw_values if value]
+        if not raw_values:
+            continue
+        canonical_values = {value_map.get(value, "unknown") for value in raw_values}
+        if len(canonical_values) > 1:
+            raise ValueError(
+                "Conflicting CVAT B_contact_racket values for %s: %s"
+                % (source_name, ", ".join(sorted(raw_values)))
+            )
+        mapped_value = next(iter(canonical_values))
+        if target_name in context and context[target_name] != mapped_value:
+            raise ValueError(
+                "record_context.serve_context.%s conflicts with CVAT %s"
+                % (target_name, source_name)
+            )
+        context.setdefault(target_name, mapped_value)
+        mapped_any = True
+
+    if mapped_any:
+        context.setdefault("source", _event_source())
+        record["serve_context"] = context
+
+
 def _observation(*, observation_id, stream_id, frame, timestamp_s, object_id,
                  category, track_id, participant_id, keypoint_name, geometry,
                  visibility, source_metadata):
@@ -153,6 +211,7 @@ def build_canonical_record(parsed, *, record_context, stream_id,
             "mapped to canonical phases/events: " + ", ".join(labels)
         )
     record = deepcopy(record_context)
+    _map_contact_serve_context(record, parsed)
     timestamps = [float(value) for value in frame_timestamps_s]
     width, height = image_width_px, image_height_px
     _validate_context(record, stream_id, timestamps, width, height)
