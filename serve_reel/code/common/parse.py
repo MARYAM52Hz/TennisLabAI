@@ -56,6 +56,7 @@ def parse_cvat_xml(xml_path, total_frames):
         raise ValueError("Expected a CVAT video 1.1 <annotations> document")
 
     out = {
+        "total_frames": int(total_frames),
         "court": {}, "court_status": {}, "court_tracks": {},
         "skel": {}, "skel_status": {},
         "rack": {}, "rack_status": {},
