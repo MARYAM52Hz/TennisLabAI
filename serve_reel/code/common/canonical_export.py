@@ -146,6 +146,12 @@ def build_canonical_record(parsed, *, record_context, stream_id,
     sequence must align with CVAT frame indices and come from presentation
     timestamps or an explicitly declared timing derivation.
     """
+    if parsed.get("frame_tags"):
+        labels = sorted({str(tag.get("label", "")) for tag in parsed["frame_tags"]})
+        raise ValueError(
+            "CVAT frame-level tags are preserved by the parser but are not yet "
+            "mapped to canonical phases/events: " + ", ".join(labels)
+        )
     record = deepcopy(record_context)
     timestamps = [float(value) for value in frame_timestamps_s]
     width, height = image_width_px, image_height_px
