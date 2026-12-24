@@ -342,7 +342,21 @@ def _infer_parser_frame_count(parsed):
             lengths.append(max(int(frame) for frame in frames) + 1)
     for contact in parsed.get("contact_tracks", []):
         lengths.append(int(contact["frame"]) + 1)
-    return max(lengths) if lengths else None
+    for tag in parsed.get("frame_tags", []):
+        lengths.append(int(tag["frame"]) + 1)
+
+    inferred = max(lengths) if lengths else None
+    declared = parsed.get("total_frames")
+    if declared is None:
+        return inferred
+    if isinstance(declared, bool) or not isinstance(declared, int) or declared <= 0:
+        raise ValueError("parsed.total_frames must be a positive integer")
+    if inferred is not None and inferred > declared:
+        raise ValueError(
+            "Parser annotations reference frame %d beyond declared total_frames=%d"
+            % (inferred - 1, declared)
+        )
+    return declared
 
 
 def _validate_context(record, stream_id, timestamps, width, height):
