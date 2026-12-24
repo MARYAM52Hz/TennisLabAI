@@ -14,7 +14,7 @@ FIXTURE = """<?xml version="1.0"?>
   <track id="10" label="P_player_skeleton">
     <attribute name="player_id">2</attribute>
     <skeleton frame="0">
-      <points label="right_elbow" points="0,0" outside="0" occluded="0"/>
+      <points label="right_elbow" points="0,0" outside="0" occluded="0" keyframe="1" z_order="3"/>
       <points label="left_elbow" points="12,14" outside="0" occluded="1"/>
     </skeleton>
     <skeleton frame="1">
@@ -33,7 +33,7 @@ FIXTURE = """<?xml version="1.0"?>
     </skeleton>
   </track>
   <track id="30" label="B_ball">
-    <ellipse frame="0" cx="30" cy="40" rx="3" ry="4" outside="0" occluded="0"/>
+    <ellipse frame="0" cx="30" cy="40" rx="3" ry="4" outside="0" occluded="0" rotation="7" keyframe="1"/>
   </track>
   <track id="31" label="B_ball">
     <ellipse frame="0" cx="80" cy="90" rx="3" ry="4" outside="0" occluded="0"/>
@@ -43,6 +43,15 @@ FIXTURE = """<?xml version="1.0"?>
   </track>
   <track id="40" label="B_contact_racket">
     <points frame="0" points="31,40" outside="0" occluded="0"/>
+  </track>
+  <track id="60" label="C_structured_court">
+    <attribute name="court_quality">review</attribute>
+    <skeleton frame="0">
+      <points label="near_baseline_left" points="1,2" outside="0" occluded="0" keyframe="1"/>
+    </skeleton>
+    <skeleton frame="2">
+      <points label="near_baseline_left" points="3,4" outside="0" occluded="1" keyframe="1"/>
+    </skeleton>
   </track>
   <track id="50" label="R_racket_face">
     <ellipse frame="0" cx="20" cy="25" rx="5" ry="8" rotation="12" outside="0" occluded="1"/>
@@ -90,6 +99,21 @@ class CvatParserTests(unittest.TestCase):
         self.assertEqual(result["face_status"][0], "occluded")
         self.assertEqual(result["contact_status"][0]["visibility"], "visible")
         self.assertEqual(result["contact_status"][0]["track_id"], "40")
+
+    def test_preserves_raw_shape_attributes_and_temporal_court_tracks(self):
+        result = self.parse_fixture()
+        player = result["player_tracks"]["10"]
+        self.assertEqual(player["shape_attributes"]["right_elbow"][0]["keyframe"], "1")
+        self.assertEqual(player["shape_attributes"]["right_elbow"][0]["z_order"], "3")
+        self.assertEqual(result["ball_tracks"]["30"]["shape_attributes"][0]["rotation"], "7")
+        court = result["court_tracks"]["60"]
+        self.assertEqual(court["attributes"]["court_quality"], "review")
+        self.assertEqual(court["keypoints"]["near_baseline_left"][0].tolist(), [1.0, 2.0])
+        self.assertEqual(court["keypoints"]["near_baseline_left"][2].tolist(), [3.0, 4.0])
+        self.assertEqual(court["visibility"]["near_baseline_left"][2], "occluded")
+        self.assertEqual(court["shape_attributes"]["near_baseline_left"][2]["keyframe"], "1")
+        # The legacy court view remains intentionally frame-0 based.
+        self.assertEqual(result["court"]["near_baseline_left"].tolist(), [1.0, 2.0])
 
     def test_real_cvat_export_preserves_all_22_player_keypoints(self):
         sample = (
