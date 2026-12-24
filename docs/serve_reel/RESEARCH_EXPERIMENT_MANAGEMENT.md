@@ -19,7 +19,7 @@ The Protocol repository is checked out at a pinned commit in CI. The pin must be
 
 `serve_reel/code/common/research_experiments.py` provides:
 
-- `validate_experiment_bundle(...)`: cross-artifact reference checks, exact Snapshot-to-split coverage, duplicate assignment checks, declared group leakage checks, frozen-protocol safeguards and Run/Trial linkage.
+- `validate_experiment_bundle(...)`: cross-artifact reference checks, exact Snapshot-to-split coverage for every fold-specific manifest, duplicate assignment checks, declared group leakage checks, frozen-protocol safeguards and Run/Trial linkage. A Run can reference multiple Split Manifests, and each Trial binds to its exact fold manifest.
 - `validate_run_transition(previous_status, next_status)`: an explicit Run execution state machine.
 
 Run status is computational only. Scientific approval is handled by the separate research-assessment and human-review processes.
