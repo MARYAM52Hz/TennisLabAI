@@ -22,7 +22,15 @@ Current template inventory:
 | `B_contact_ground` | points | Ball-ground contact/bounce observations |
 | `C_structured_court` | skeleton | 20 named court landmarks: 16 court-line landmarks and 4 net-region landmarks |
 | `M_player_info` | tag | Player-level metadata, when known |
-| `E_serve_stage` | tag | Seven interval phases; instantaneous contact remains a separate event |
+| `E_serve_stage` | tag | Frame-level stage labels; they are not interval boundaries by themselves |
+
+### Temporal tag semantics
+
+CVAT video tags annotate individual frames; unlike shape labels, tags are not trackable across frames. See the [CVAT vocabulary documentation](https://docs.cvat.ai/docs/manual/basics/vocabulary/) and [video annotation format](https://docs.cvat.ai/docs/manual/advanced/formats/format-cvat/).
+
+Therefore, the seven values on `E_serve_stage` (start, release, loading, cocking, acceleration, deceleration, finish) identify a stage at a particular frame. The current tag does not encode both the start and end of a phase interval. Do not convert a single stage tag directly into a duration-bearing canonical phase, or infer interval boundaries from first/last occurrence without an explicit policy.
+
+The loss-aware parser now preserves root-level frame tags, including frame, label, source, group and attributes. Until a reviewed mapping policy exists, the canonical exporter rejects records containing frame tags rather than silently dropping them or fabricating phase intervals. The canonical phase schema still requires explicit start and end timestamps.
 
 ### Important: legacy exports are not all the same version
 
