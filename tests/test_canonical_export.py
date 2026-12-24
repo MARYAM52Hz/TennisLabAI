@@ -390,6 +390,26 @@ class CanonicalExportTests(unittest.TestCase):
         self.assertEqual(result["serve_context"]["serve_type"], "slice")
         self.assertEqual(result["serve_context"]["spin"], "topspin")
 
+    def test_occluded_racket_contact_does_not_set_serve_context(self):
+        parsed = copy.deepcopy(PARSED)
+        parsed["contact_tracks"][0]["visibility"] = "occluded"
+        parsed["contact_tracks"][0]["track_attributes"] = {
+            "stroke_type": "serve_slice",
+            "spin": "topspin",
+        }
+        result = build_canonical_record(
+            parsed, record_context=CONTEXT, stream_id="video-side-001",
+            frame_timestamps_s=[0.0, 0.033, 0.08],
+            image_width_px=100, image_height_px=80,
+        )
+        self.assertNotIn("serve_context", result)
+        # The occluded contact remains available as an unconfirmed observation.
+        self.assertTrue(any(
+            item["source_metadata"]["label"] == "B_contact_racket"
+            and item["visibility"] == "occluded"
+            for item in result["annotations"]
+        ))
+
     def test_maps_explicit_serve_type_and_spin_from_racket_contact(self):
         parsed = copy.deepcopy(PARSED)
         parsed["contact_tracks"][0]["track_attributes"] = {
