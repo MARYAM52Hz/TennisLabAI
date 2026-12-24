@@ -11,6 +11,14 @@ import numpy as np
 
 FIXTURE = """<?xml version="1.0"?>
 <annotations>
+  <tag label="E_serve_stage" frame="0" source="manual" group="5">
+    <attribute name="player_id">2</attribute>
+    <attribute name="stage">start</attribute>
+  </tag>
+  <tag label="E_serve_stage" frame="1" source="manual">
+    <attribute name="player_id">2</attribute>
+    <attribute name="stage">loading</attribute>
+  </tag>
   <track id="10" label="P_player_skeleton">
     <attribute name="player_id">2</attribute>
     <skeleton frame="0">
@@ -73,6 +81,22 @@ class CvatParserTests(unittest.TestCase):
         finally:
             if os.path.exists(path):
                 os.unlink(path)
+
+    def test_preserves_frame_level_tags_and_attributes(self):
+        result = self.parse_fixture()
+        self.assertEqual(len(result["frame_tags"]), 2)
+        first = result["frame_tags"][0]
+        self.assertEqual(first["label"], "E_serve_stage")
+        self.assertEqual(first["frame"], 0)
+        self.assertEqual(first["source"], "manual")
+        self.assertEqual(first["group"], "5")
+        self.assertEqual(first["attributes"], {"player_id": "2", "stage": "start"})
+        self.assertEqual(result["frame_tags"][1]["attributes"]["stage"], "loading")
+
+    def test_rejects_out_of_range_frame_tag(self):
+        xml = FIXTURE.replace('label="E_serve_stage" frame="1"', 'label="E_serve_stage" frame="3"', 1)
+        with self.assertRaisesRegex(ValueError, "frame tag.*outside"):
+            self.parse_fixture(xml, total_frames=3)
 
     def test_preserves_visible_occluded_outside_and_unannotated(self):
         result = self.parse_fixture()
