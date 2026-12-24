@@ -64,7 +64,7 @@ def parse_cvat_xml(xml_path, total_frames):
         "ballc": {}, "ballc_status": {}, "ballc_shape_attributes": {},
         "ball_center_tracks": {},
         "face": {}, "face_status": {}, "face_tracks": {},
-        "contacts": [], "contact_status": [], "contact_tracks": [],
+        "contacts": [], "visible_contacts": [], "contact_status": [], "contact_tracks": [],
         "frame_tags": [],
         "player_tracks": {}, "racket_tracks": {},
         "track_metadata": [], "source_format": "CVAT for video 1.1",
@@ -227,6 +227,10 @@ def parse_cvat_xml(xml_path, total_frames):
                     raise ValueError("CVAT frame %d outside [0, %d)" % (frame, total_frames))
                 if not outside:
                     out["contacts"].append((label, frame, values[:2]))
+                if visibility == "visible":
+                    # Only directly visible contact points may guide ball-track selection.
+                    # Keep all non-outside contacts in the legacy list for provenance.
+                    out["visible_contacts"].append((label, frame, values[:2]))
                 shape_attrs = _shape_attributes(point)
                 out["contact_status"].append({
                     "label": label, "frame": frame, "visibility": visibility,
@@ -239,7 +243,7 @@ def parse_cvat_xml(xml_path, total_frames):
                     "shape_attributes": shape_attrs
                 })
 
-    contacts = [c for c in out["contacts"] if c[0] == "B_contact_racket"]
+    contacts = [c for c in out["visible_contacts"] if c[0] == "B_contact_racket"]
     if contacts:
         contact_frame, (cx, cy) = contacts[0][1], contacts[0][2]
         distances = {}
