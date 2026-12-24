@@ -10,7 +10,6 @@ from serve_reel.code.common.research_experiments import (
     validate_run_transition,
 )
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
 PROTOCOL_ROOT = pathlib.Path(os.environ.get(
     "TENNISLABAI_PROTOCOL_ROOT", "protocol-schema"
 ))
@@ -30,16 +29,18 @@ class ResearchExperimentValidationTests(unittest.TestCase):
         self.run = load_example("run.example.json")
         self.trial = load_example("trial.example.json")
 
-    def validate(self):
+    def validate(self, splits=None, trials=None):
         return validate_experiment_bundle(
             experiment=self.experiment,
             protocol=self.protocol,
             snapshot=self.snapshot,
-            split=self.split,
+            split_manifests=splits if splits is not None else [self.split],
             run=self.run,
-            trials=[self.trial],
+            trials=trials if trials is not None else [self.trial],
         )
 
+    def test_examples_form_a_valid_bundle(self):
+        self.assertEqual(self.validate(), [])
 
     def test_protocol_examples_validate_against_pinned_schema(self):
         schema_path = PROTOCOL_ROOT / "schema" / "research_experiment.schema.json"
@@ -59,9 +60,6 @@ class ResearchExperimentValidationTests(unittest.TestCase):
             candidate = load_example(name)
             with self.subTest(name=name):
                 self.assertEqual(list(validator.iter_errors(candidate)), [])
-
-    def test_examples_form_a_valid_bundle(self):
-        self.assertEqual(self.validate(), [])
 
     def test_rejects_run_with_wrong_protocol_version(self):
         self.run["protocol_version"] = "9.9.9"
@@ -103,6 +101,39 @@ class ResearchExperimentValidationTests(unittest.TestCase):
     def test_trial_must_belong_to_run(self):
         self.trial["run_id"] = "OTHER-RUN"
         self.assertTrue(any("different Run" in e for e in self.validate()))
+
+    def test_trial_must_reference_a_supplied_split_manifest(self):
+        self.trial["split_manifest_id"] = "UNKNOWN-SPLIT"
+        self.assertTrue(any("unavailable Split Manifest" in e for e in self.validate()))
+
+    def test_multiple_fold_specific_splits_bind_to_distinct_trials(self):
+        split_a = copy.deepcopy(self.split)
+        split_b = copy.deepcopy(self.split)
+        split_a["split_strategy"] = "cross_validation"
+        split_a["fold_id"] = "fold_01"
+        split_b["split_manifest_id"] = "SPLIT-002"
+        split_b["split_strategy"] = "cross_validation"
+        split_b["fold_id"] = "fold_02"
+        split_b["partitions"] = [
+            {"partition_id": "train", "record_ids": ["RECORD-002"]},
+            {"partition_id": "test", "record_ids": ["RECORD-001"]},
+        ]
+        self.run["split_manifest_ids"] = ["SPLIT-001", "SPLIT-002"]
+        trial_b = copy.deepcopy(self.trial)
+        trial_b["trial_id"] = "TRIAL-002"
+        trial_b["trial_index"] = 2
+        trial_b["fold_id"] = "fold_02"
+        trial_b["split_manifest_id"] = "SPLIT-002"
+        self.run["trial_ids"] = ["TRIAL-001", "TRIAL-002"]
+        self.trial["fold_id"] = "fold_01"
+        errors = self.validate(splits=[split_a, split_b], trials=[self.trial, trial_b])
+        self.assertEqual(errors, [])
+
+    def test_rejects_trial_fold_mismatch(self):
+        self.split["split_strategy"] = "cross_validation"
+        self.split["fold_id"] = "fold_01"
+        self.trial["fold_id"] = "fold_02"
+        self.assertTrue(any("fold_id does not match" in e for e in self.validate()))
 
     def test_run_state_machine_rejects_terminal_reopen(self):
         with self.assertRaises(ValueError):
