@@ -92,6 +92,7 @@ class CvatParserTests(unittest.TestCase):
 
     def test_preserves_frame_level_tags_and_attributes(self):
         result = self.parse_fixture()
+        self.assertEqual(result["total_frames"], 3)
         self.assertEqual(len(result["frame_tags"]), 4)
         first = result["frame_tags"][0]
         self.assertEqual(first["label"], "E_serve_stage")
