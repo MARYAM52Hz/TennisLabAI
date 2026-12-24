@@ -79,7 +79,9 @@ def _map_contact_serve_context(record, parsed):
             str(item.get("track_attributes", {}).get(source_name, "")).strip()
             for item in contact_tracks
         ]
-        raw_values = [value for value in raw_values if value]
+        # CVAT XML does not distinguish an untouched default from an explicit
+        # selection. Treat the neutral "unknown" default as absent metadata.
+        raw_values = [value for value in raw_values if value and value != "unknown"]
         if not raw_values:
             continue
         canonical_values = {value_map.get(value, "unknown") for value in raw_values}
@@ -100,6 +102,46 @@ def _map_contact_serve_context(record, parsed):
     if mapped_any:
         context.setdefault("source", _event_source())
         record["serve_context"] = context
+
+
+def _resolve_contact_participant(contact, parsed, participants):
+    """Resolve a known contact player selector through an explicit player track map.
+
+    CVAT's local player_id is only a selector. An untouched 'unknown' default
+    remains unassigned; a known selector must resolve unambiguously.
+    """
+    attrs = contact.get("track_attributes") or {}
+    local_player_id = str(attrs.get("player_id", "unknown")).strip() or "unknown"
+    if local_player_id == "unknown":
+        return None
+
+    matches = [
+        str(track_id)
+        for track_id, track in parsed.get("player_tracks", {}).items()
+        if str((track.get("attributes") or {}).get("player_id", "unknown")).strip()
+        == local_player_id
+    ]
+    if not matches:
+        raise ValueError(
+            "Contact player_id=%s does not match a P_player_skeleton track"
+            % local_player_id
+        )
+
+    mapped = set()
+    for track_id in matches:
+        participant_id = participants.get(track_id)
+        if not isinstance(participant_id, str) or not participant_id.strip():
+            raise ValueError(
+                "No explicit participant_id_by_track mapping for contact player track %s"
+                % track_id
+            )
+        mapped.add(participant_id)
+    if len(mapped) != 1:
+        raise ValueError(
+            "Contact player_id=%s resolves to conflicting canonical participants: %s"
+            % (local_player_id, ", ".join(sorted(mapped)))
+        )
+    return next(iter(mapped))
 
 
 def _map_frame_tags_to_phases(record, parsed, stream_id, timestamps, timestamp, participants):
@@ -524,11 +566,15 @@ def build_canonical_record(parsed, *, record_context, stream_id,
             "B_contact_ground": "ball_ground_contact",
         }.get(label)
         if event_type and contact["visibility"] == "visible":
+            event_participant_id = (
+                _resolve_contact_participant(contact, parsed, participants)
+                if event_type == "racket_ball_contact" else None
+            )
             record["events"].append({
                 "event_id": _stable_id("event", stream_id, event_type, track_id, frame),
                 "event_type": event_type, "stream_id": stream_id,
                 "timestamp_s": timestamp(frame),
-                "participant_id": participants.get(track_id),
+                "participant_id": event_participant_id,
                 "evidence_observation_ids": [obs_id],
                 "source": _event_source(),
             })
