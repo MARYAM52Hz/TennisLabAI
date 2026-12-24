@@ -49,6 +49,7 @@ def _map_contact_serve_context(record, parsed):
     contact_tracks = [
         item for item in parsed.get("contact_tracks", [])
         if item.get("label") == "B_contact_racket"
+        and item.get("visibility") == "visible"
     ]
     if not contact_tracks:
         return
