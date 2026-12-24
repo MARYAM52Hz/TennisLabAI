@@ -61,8 +61,9 @@ def parse_cvat_xml(xml_path, total_frames):
         "rack": {}, "rack_status": {},
         "ball": {}, "ball_status": {}, "ball_tracks": {},
         "ballc": {}, "ballc_status": {}, "ballc_shape_attributes": {},
+        "ball_center_tracks": {},
         "face": {}, "face_status": {}, "face_tracks": {},
-        "contacts": [], "contact_status": [],
+        "contacts": [], "contact_status": [], "contact_tracks": [],
         "player_tracks": {}, "racket_tracks": {},
         "track_metadata": [], "source_format": "CVAT for video 1.1",
         "source_coordinate_space": "original_image_px",
@@ -181,14 +182,21 @@ def parse_cvat_xml(xml_path, total_frames):
             out["face_tracks"][track_id] = face_track
 
         elif label == "B_ball_center":
+            center_track = {"track_id": track_id, "label": label, "attributes": attrs,
+                            "points": {}, "visibility": {}, "shape_attributes": {}}
             for point in track.findall("points"):
                 frame = int(point.get("frame"))
                 values, visibility, outside, occluded = _point_values(point)
                 if frame < 0 or frame >= total_frames:
                     raise ValueError("CVAT frame %d outside [0, %d)" % (frame, total_frames))
+                center_track["points"][frame] = values[:2]
+                center_track["visibility"][frame] = visibility
+                center_track["shape_attributes"][frame] = _shape_attributes(point)
+                # Backward-compatible single-track view; canonical export uses all tracks.
                 out["ballc"][frame] = values[:2]
                 out["ballc_status"][frame] = visibility
                 out["ballc_shape_attributes"][frame] = _shape_attributes(point)
+            out["ball_center_tracks"][track_id] = center_track
 
         elif label.startswith("B_contact"):
             for point in track.findall("points"):
@@ -198,10 +206,16 @@ def parse_cvat_xml(xml_path, total_frames):
                     raise ValueError("CVAT frame %d outside [0, %d)" % (frame, total_frames))
                 if not outside:
                     out["contacts"].append((label, frame, values[:2]))
+                shape_attrs = _shape_attributes(point)
                 out["contact_status"].append({
                     "label": label, "frame": frame, "visibility": visibility,
                     "outside": outside, "occluded": occluded, "track_id": track_id,
-                    "track_attributes": attrs, "shape_attributes": _shape_attributes(point)
+                    "track_attributes": attrs, "shape_attributes": shape_attrs
+                })
+                out["contact_tracks"].append({
+                    "label": label, "track_id": track_id, "track_attributes": attrs,
+                    "frame": frame, "point": values[:2], "visibility": visibility,
+                    "shape_attributes": shape_attrs
                 })
 
     contacts = [c for c in out["contacts"] if c[0] == "B_contact_racket"]
