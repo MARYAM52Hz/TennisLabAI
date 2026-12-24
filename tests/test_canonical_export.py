@@ -169,7 +169,7 @@ class CanonicalExportTests(unittest.TestCase):
             "label": "E_serve_stage", "frame": 1,
             "attributes": {"stage": "loading", "player_id": "2"}
         }]
-        with self.assertRaisesRegex(ValueError, "frame-level tags.*not yet mapped"):
+        with self.assertRaisesRegex(ValueError, "Legacy E_serve_stage"):
             build_canonical_record(
                 parsed, record_context=CONTEXT, stream_id="video-side-001",
                 frame_timestamps_s=[0.0, 0.033, 0.08],
