@@ -66,6 +66,43 @@ class ResearchBenchmarkTests(unittest.TestCase):
             "uncertainty_description": "Inter-annotator disagreement assessed.",
             "limitations": [],
         }
+        self.reference["qualification_ref"] = {
+            "artifact_id": "RSQ-TEST-001", "version": "1.0.0"
+        }
+        self.reference["qualification_status"] = "qualified"
+        self.reference_qualification = load("reference_standard_qualification.example.json")
+        self.reference_qualification["qualification_id"] = "RSQ-TEST-001"
+        self.reference_qualification["reference_standard"].update({
+            "reference_id": "ANNOTATION-REV-001",
+            "version": "1.0.0",
+            "source_dataset_snapshot_id": "DS-SNAPSHOT-001",
+            "keypoint_schema_id": self.baseline["output_contract"]["keypoint_schema_id"],
+            "scope": ["keypoints_2d"],
+            "supported_quantities": ["keypoint_2d_localization"],
+        })
+        self.reference_qualification["qualification"]["status"] = "qualified"
+        self.reference_qualification["qualification"]["qualified_scope"] = ["keypoints_2d"]
+        self.reference_qualification["sampling"]["double_annotated_count"] = 1
+        self.reference_qualification["agreement_analysis"].update({
+            "status": "completed",
+            "measures": [{
+                "measure_id": "right_wrist_disagreement",
+                "measure_type": "mean_euclidean_distance",
+                "method": "paired coordinate distance",
+                "estimate": 3.2,
+                "unit": "pixel",
+                "sample_count": 50,
+                "scope": {"view": "side", "joint_or_label": "right_wrist"},
+            }],
+        })
+        self.reference_qualification["adjudication"]["status"] = "completed"
+        self.reference_qualification["uncertainty_assessment"].update({
+            "status": "assessed",
+            "method": "inter_annotator_distribution",
+            "description": "Synthetic test fixture only.",
+            "per_joint_or_label_reporting": True,
+        })
+        self.reference_qualification["acceptance_criteria"][0]["outcome"] = "met"
         for arm in self.comparison["arms"]:
             baseline = copy.deepcopy(self.baseline)
             baseline["baseline_id"] = arm["baseline_ref"]["baseline_id"]
@@ -122,6 +159,7 @@ class ResearchBenchmarkTests(unittest.TestCase):
             dataset_snapshot=self.snapshot,
             split_manifests_by_id={"SPLIT-TEST-001": self.split},
             trials_by_id=self.trials, reference_standard=self.reference,
+            reference_qualification=self.reference_qualification,
             sample_design=self.sample_design, validation_id="BVAL-1",
             created_at="2026-12-25T06:00:00Z",
             validator_repository="MARYAM52Hz/TennisLabAI",
@@ -150,6 +188,46 @@ class ResearchBenchmarkTests(unittest.TestCase):
         self.reference["type"] = "motion_capture_3d"
         result = self.validate()
         self.assertTrue(any("Reference type" in e for e in result["errors"]))
+
+    def test_missing_human_reference_qualification_blocks_benchmark(self):
+        result = validate_benchmark_bundle(
+            comparison=self.comparison, metric=self.metric,
+            baselines_by_ref=self.baselines,
+            metric_results_by_id=self.metric_results,
+            dataset_snapshot=self.snapshot,
+            split_manifests_by_id={"SPLIT-TEST-001": self.split},
+            trials_by_id=self.trials, reference_standard=self.reference,
+            reference_qualification=None, sample_design=self.sample_design,
+            validation_id="BVAL-MISSING-QUAL", created_at="2026-12-25T06:00:00Z",
+            validator_repository="MARYAM52Hz/TennisLabAI",
+            validator_commit="c" * 40,
+        )
+        self.assertEqual(result["report"]["decision"]["status"], "pending")
+        check = next(c for c in result["report"]["checks"]
+                     if c["check_id"] == "reference_qualification")
+        self.assertEqual(check["status"], "not_assessed")
+
+    def test_mismatched_reference_qualification_schema_blocks_benchmark(self):
+        self.reference_qualification["reference_standard"]["keypoint_schema_id"] = "other_schema"
+        result = self.validate()
+        check = next(c for c in result["report"]["checks"]
+                     if c["check_id"] == "reference_qualification")
+        self.assertEqual(check["status"], "failed")
+        self.assertEqual(result["report"]["decision"]["status"], "failed")
+
+    def test_not_qualified_reference_blocks_benchmark(self):
+        self.reference_qualification["qualification"]["status"] = "not_qualified"
+        result = self.validate()
+        self.assertEqual(result["report"]["decision"]["status"], "failed")
+
+    def test_qualified_with_limitations_reference_yields_qualified_benchmark_limitation(self):
+        self.reference_qualification["qualification"]["status"] = "qualified_with_limitations"
+        self.reference["qualification_status"] = "qualified_with_limitations"
+        result = self.validate()
+        check = next(c for c in result["report"]["checks"]
+                     if c["check_id"] == "reference_qualification")
+        self.assertEqual(check["status"], "warning")
+        self.assertEqual(result["report"]["decision"]["status"], "passed_with_limitations")
 
     def test_baseline_applicability_is_checked_per_trial(self):
         key = next(iter(self.baselines))
