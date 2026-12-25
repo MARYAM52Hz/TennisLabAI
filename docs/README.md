@@ -1,20 +1,28 @@
 # Documentation
 
-This directory serves as the research notebook of the TennisLabAI project.
+This directory is the research and engineering record for TennisLabAI. It documents the target research framework, current executable applications, scientific decisions, protocols, experiments, and project evolution.
 
-It documents the scientific design, technical decisions, experimental protocols, literature review, and project evolution throughout the research lifecycle.
+## Start here
 
-## Contents
+- [System Architecture](architecture.md) — canonical target architecture, module boundaries, scientific principles, evidence lifecycle, and implementation claims boundary.
+- [Project Roadmap](roadmap.md) — dependency-aware research and engineering phases, exit evidence, validation gates, and immediate priorities.
 
-- architecture.md — System architecture
-- research_questions.md — Research objectives and hypotheses
-- literature_review.md — Summary of related work
-- experimental_protocol.md — Experimental design
-- decision_log.md — Design decisions
-- roadmap.md — Project milestones
-- dataset.md — Dataset documentation
-- glossary.md — Technical terminology
-- references.md — Bibliography and external resources
-- serve_reel/ — Documentation of the serve-reel module (pipeline, data formats, input/label standards, calibration, reliability system, decisions, extension recipes, restore)
+## Research documentation
 
-The documentation evolves together with the project.
+- [Research Questions](research_questions.md) — research objectives and hypotheses.
+- [Literature Review](literature_review.md) — related work and evidence summaries.
+- [Experimental Protocol](experimental_protocol.md) — experimental design and procedures.
+- [Decision Log](decision_log.md) — versioned design and research decisions.
+- [Dataset Documentation](dataset.md) — dataset definitions, structure, and governance.
+- [Glossary](glossary.md) — technical terminology.
+- [References](references.md) — bibliography and external resources.
+
+## Executable application documentation
+
+- [Serve Reel documentation](serve_reel/) — pipeline, data formats, input and label standards, calibration, reliability, decisions, extension recipes, and restore guidance.
+
+## Documentation policy
+
+The architecture and roadmap describe intended system capabilities; they do not assert that those capabilities are implemented. The repository's merged code, tests, validation reports, and release records determine implementation status. Open pull requests and unmerged branches must be identified as pending work.
+
+The documentation evolves with the project. Update the architecture when system boundaries or scientific contracts change, and update the roadmap only when status is supported by traceable implementation or validation evidence.
