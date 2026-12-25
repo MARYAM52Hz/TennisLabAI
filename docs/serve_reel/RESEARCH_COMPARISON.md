@@ -31,3 +31,8 @@ The current functions validate supplied Python objects. Reading Parquet, checkin
 `validate_comparison_observation_bundle(...)` checks that every Comparison arm's Metric Result IDs map one-to-one to the declared Observation Set IDs and that the linked artifacts agree on Metric, Baseline, Run, Trial, Snapshot, Split, sample count/digest and reference standard. It also checks the arm's Trial, Run and Baseline pins against each Metric Result.
 
 A successful pairing result means identities were paired under the declared policy; it is not evidence that the metric, reference annotations or model outputs are scientifically valid.
+
+
+## Comparison Report Builder (EM-02D-04)
+
+`build_comparison_report(...)` creates a versioned report from a computed Comparison and its exact Metric definition. It normalizes stored effect contrasts to candidate-minus-reference before interpreting direction, carries uncertainty and all sample/failure accounting into the report, and preserves overall and stratified rows. It reports adjusted statistical evidence separately from metric-direction reading. Practical significance remains `not_assessed` unless a separately prespecified threshold assessment is supplied. The builder always sets `scientific_approval=not_approved`; human review and release approval are separate.
