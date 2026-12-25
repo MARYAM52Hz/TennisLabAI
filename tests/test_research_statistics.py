@@ -177,6 +177,87 @@ class ComparisonStatisticsIntegrationTests(unittest.TestCase):
         self.assertTrue(any("not implemented" in error for error in result["errors"]))
 
 
+
+class StratifiedStatisticsTests(unittest.TestCase):
+    def setUp(self):
+        self.plan = {
+            "analysis_plan": {
+                "estimand": "typical_participant",
+                "statistical_method": "cluster_bootstrap",
+                "resampling_unit": "participant",
+                "confidence_level": 0.95,
+                "effect_definition": "candidate_minus_reference",
+                "multiple_comparison_policy": {"method": "holm"},
+            },
+            "stratification": {
+                "dimensions": ["joint"],
+                "minimum_cluster_count": 2,
+            },
+        }
+        self.pairs = []
+        values = {
+            "P-01": {"right_elbow": -1.0, "right_wrist": -5.0},
+            "P-02": {"right_elbow": -3.0, "right_wrist": -7.0},
+        }
+        for participant, joints in values.items():
+            for joint, difference in joints.items():
+                self.pairs.append({
+                    "identity": {"participant_id": participant, "serve_id": participant + "-S"},
+                    "stratification": {"joint": joint},
+                    "candidate_minus_reference": difference,
+                    "reference_status": "valid", "candidate_status": "valid",
+                })
+        self.pairing = {
+            "status": "paired",
+            "comparisons": [{
+                "status": "paired", "reference_arm_id": "base",
+                "candidate_arm_id": "candidate",
+                "counts": {"matched_sample_count": 4, "valid_pair_count": 4},
+                "pairs": self.pairs,
+            }],
+        }
+
+    def test_emits_overall_and_separate_joint_estimates(self):
+        result = compute_comparison_statistics(
+            comparison=self.plan, pairing_result=self.pairing,
+            n_resamples=300, seed=7,
+        )
+        self.assertEqual(result["status"], "computed")
+        by_joint = {item["stratum"].get("joint"): item for item in result["results"]
+                    if item["stratum"]}
+        self.assertEqual(by_joint["right_elbow"]["effect_estimate"], -2.0)
+        self.assertEqual(by_joint["right_wrist"]["effect_estimate"], -6.0)
+        self.assertEqual(len(result["results"]), 3)
+
+    def test_stratum_below_minimum_cluster_count_is_not_estimable(self):
+        config = copy.deepcopy(self.plan)
+        config["stratification"]["minimum_cluster_count"] = 3
+        result = compute_comparison_statistics(
+            comparison=config, pairing_result=self.pairing,
+            n_resamples=200, seed=8,
+        )
+        strata = [item for item in result["results"] if item["stratum"]]
+        self.assertEqual(len(strata), 2)
+        self.assertTrue(all(item["status"] == "not_estimable" for item in strata))
+        self.assertTrue(all(item["effect_estimate"] is None for item in strata))
+
+    def test_missing_stratum_label_is_retained_as_null_group(self):
+        config = copy.deepcopy(self.plan)
+        config["stratification"]["dimensions"] = ["view"]
+        pairs = copy.deepcopy(self.pairs)
+        for item in pairs:
+            item["stratification"] = {"view": None}
+        pairing = copy.deepcopy(self.pairing)
+        pairing["comparisons"][0]["pairs"] = pairs
+        result = compute_comparison_statistics(
+            comparison=config, pairing_result=pairing,
+            n_resamples=200, seed=9,
+        )
+        strata = [item for item in result["results"] if item["stratum"]]
+        self.assertEqual(len(strata), 1)
+        self.assertEqual(strata[0]["stratum"], {"view": None})
+
+
 if __name__ == "__main__":
     unittest.main()
 
