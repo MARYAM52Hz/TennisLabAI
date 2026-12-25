@@ -220,6 +220,14 @@ class ResearchBenchmarkTests(unittest.TestCase):
         result = self.validate()
         self.assertEqual(result["report"]["decision"]["status"], "failed")
 
+    def test_qualification_requires_two_distinct_independent_annotators(self):
+        self.reference_qualification["annotation_sets"][1]["annotator_id"] = "ANN-01"
+        result = self.validate()
+        check = next(c for c in result["report"]["checks"]
+                     if c["check_id"] == "reference_qualification_integrity")
+        self.assertEqual(check["status"], "failed")
+        self.assertEqual(result["report"]["decision"]["status"], "failed")
+
     def test_qualified_with_limitations_reference_yields_qualified_benchmark_limitation(self):
         self.reference_qualification["qualification"]["status"] = "qualified_with_limitations"
         self.reference["qualification_status"] = "qualified_with_limitations"
