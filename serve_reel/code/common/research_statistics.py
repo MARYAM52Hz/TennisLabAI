@@ -399,6 +399,7 @@ def compute_comparison_statistics(*, comparison, pairing_result, n_resamples=200
                 "candidate_arm_id": paired.get("candidate_arm_id"),
                 "stratum": {},
                 **paired.get("counts", {}),
+                "participant_count": 0,
                 "effect_estimate": None,
                 "uncertainty": {"method": "none", "confidence_level": None,
                                 "lower": None, "upper": None},
