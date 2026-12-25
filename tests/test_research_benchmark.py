@@ -186,6 +186,14 @@ class ResearchBenchmarkTests(unittest.TestCase):
         result = self.validate()
         self.assertEqual(result["report"]["decision"]["status"], "failed")
 
+    def test_declared_observation_count_must_match_each_arm(self):
+        self.sample_design["observation_count"] = 11
+        result = self.validate()
+        self.assertTrue(any("participant/serve counts" in e.lower()
+                            or "participant/serve counts" in e.lower()
+                            for e in result["errors"]))
+        self.assertEqual(result["report"]["decision"]["status"], "failed")
+
 
 if __name__ == "__main__":
     unittest.main()
