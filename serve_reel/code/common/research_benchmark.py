@@ -232,9 +232,6 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
             seen |= ids
     _check(checks, "split_integrity", "passed" if split_ok else "failed",
            "All declared Split Manifests must bind to the exact Dataset Snapshot.")
-    _check(checks, "participant_leakage",
-           "passed" if leakage_ok else "failed",
-           "Every Split Manifest leakage check must be passed.")
     _check(checks, "test_partition_integrity",
            "passed" if partition_ok else "failed",
            "The selected partition must exist, contain snapshot records and have no cross-partition record duplication.")
@@ -265,17 +262,23 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
         and all("participant_id" in (split_manifests_by_id or {}).get(sid, {}).get("grouping_keys", [])
                 for sid in split_ids)
     )
+    participant_leakage_ok = leakage_ok and participant_disjoint_ok
     _check(checks, "participant_leakage",
-           "passed" if participant_disjoint_ok else "failed",
-           "Participant-disjoint generalization requires participant_id grouping and zero observed train/test overlap.")
+           "passed" if participant_leakage_ok else "failed",
+           "Every Split Manifest leakage check must pass; participant-disjoint generalization also requires participant_id grouping and zero observed train/test overlap.")
     if not participant_disjoint_ok:
         errors.append("Participant leakage or participant-disjoint declaration failed")
 
     baseline_ok = True
+    baseline_context_unassessed = False
     keypoint_mapping_ok = True
     result_integrity_ok = True
     failure_accounting_ok = True
-    provenance_ok = True
+    provenance_ok = (
+        comparison.get("status") == "computed"
+        and _nonempty(comparison.get("computation", {}).get("code_repository"))
+        and _nonempty(comparison.get("computation", {}).get("code_commit"))
+    )
     result_ids_seen = set()
     for arm in comparison.get("arms", []):
         baseline_ref = arm.get("baseline_ref", {})
@@ -313,6 +316,7 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
                                   (baseline_ref.get("baseline_id"), trial_id, app_field, actual))
                 elif allowed and "all" not in allowed and actual is None:
                     baseline_ok = False
+                    baseline_context_unassessed = True
                     warnings.append("Trial %s lacks applicability context for %s" % (trial_id, app_field))
             if trial.get("partition_id") != partition_id:
                 result_integrity_ok = False
@@ -341,6 +345,8 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
                 result_integrity_ok = False
             if result.get("reference", {}).get("version") != ref_version:
                 result_integrity_ok = False
+            if result.get("reference", {}).get("artifact_id") not in (None, ref_id):
+                result_integrity_ok = False
             if result.get("result", {}).get("unit") != metric.get("unit"):
                 result_integrity_ok = False
             sample_count = result.get("evaluated_sample_set", {}).get("sample_count")
@@ -356,12 +362,13 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
             computation = result.get("computation", {})
             if not _nonempty(computation.get("code_repository")) or not _nonempty(computation.get("code_commit")):
                 provenance_ok = False
-    _check(checks, "baseline_applicability", "passed" if baseline_ok else "failed",
+    _check(checks, "baseline_applicability",
+           "failed" if not baseline_ok else ("not_assessed" if baseline_context_unassessed else "passed"),
            "Every arm Baseline must support each referenced Trial condition.")
     _check(checks, "keypoint_mapping_compatibility",
            "passed" if keypoint_mapping_ok else "failed",
            "Reference and Baseline output keypoint schema IDs must match.")
-    _check(checks, "metric_validity", "passed" if result_integrity_ok else "failed",
+    _check(checks, "metric_result_integrity", "passed" if result_integrity_ok else "failed",
            "Metric Results must pin the Comparison Metric, Baseline, Snapshot, Split and reference.")
     _check(checks, "failure_accounting", "passed" if failure_accounting_ok else "failed",
            "valid + excluded + not-evaluated counts must equal the evaluated sample count.")
@@ -378,16 +385,39 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
     if not provenance_ok:
         warnings.append("Metric Result computation provenance incomplete")
 
+    selected_record_ids = set()
+    for split_id in split_ids:
+        split = (split_manifests_by_id or {}).get(split_id, {})
+        selected = next((p for p in split.get("partitions", [])
+                         if p.get("partition_id") == partition_id), None)
+        if selected:
+            selected_record_ids.update(selected.get("record_ids", []))
+    selected_participants = {
+        records[rid].get("group_keys", {}).get("participant_id")
+        for rid in selected_record_ids if rid in records
+        and records[rid].get("group_keys", {}).get("participant_id") is not None
+    }
+    selected_serves = {
+        records[rid].get("group_keys", {}).get("serve_id")
+        for rid in selected_record_ids if rid in records
+        and records[rid].get("group_keys", {}).get("serve_id") is not None
+    }
+    sample_counts_match = (
+        sample_design.get("participant_count") == len(selected_participants)
+        and sample_design.get("serve_count") == len(selected_serves)
+    )
     minimum = sample_design.get("minimum_participants_per_stratum")
     strata = sample_design.get("strata", [])
     sparse = [s for s in strata if s.get("status") == "sparse" or (
         isinstance(minimum, int) and s.get("participant_count", 0) < minimum
     )]
     _check(checks, "sample_adequacy",
-           "warning" if sparse else "passed",
-           "Sparse strata remain visible and cannot support confirmatory subgroup claims.")
+           "failed" if not sample_counts_match else ("warning" if sparse else "passed"),
+           "Participant/serve counts must match the selected Snapshot partition; sparse strata remain visible and cannot support confirmatory subgroup claims.")
     if sparse:
         warnings.append("One or more strata are below the declared participant minimum")
+    if not sample_counts_match:
+        errors.append("Declared participant/serve counts do not match selected partition records")
 
     independent_unit = comparison.get("analysis_plan", {}).get("resampling_unit")
     clustered_ok = (
