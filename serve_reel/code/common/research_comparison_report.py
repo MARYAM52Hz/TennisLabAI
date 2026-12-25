@@ -1,7 +1,26 @@
 """Build a provenance-linked report from a computed Comparison and Metric."""
+import math
 
 def _is_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _required_count(result, field):
+    value = result.get(field)
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        raise ValueError("Comparison result %s must be a non-negative integer" % field)
+    return value
+
+
+def _validate_optional_number(value, field, minimum=None, maximum=None):
+    if value is None:
+        return
+    if not _is_number(value) or not math.isfinite(value):
+        raise ValueError("%s must be a finite number or null" % field)
+    if minimum is not None and value < minimum:
+        raise ValueError("%s is below its allowed minimum" % field)
+    if maximum is not None and value > maximum:
+        raise ValueError("%s is above its allowed maximum" % field)
 
 
 def _directional_reading(effect, direction):
@@ -80,29 +99,37 @@ def build_comparison_report(*, comparison, metric, report_id, generated_at,
     if alpha is not None and (not _is_number(alpha) or not 0 < alpha < 1):
         raise ValueError("Comparison alpha must be between zero and one")
 
+    source_results = comparison.get("results", [])
+    if not isinstance(source_results, list) or not source_results:
+        raise ValueError("computed Comparison must contain at least one result")
     report_results = []
-    for result in comparison.get("results", []):
+    for result in source_results:
+        if result.get("status") not in ("computed", "not_estimable", "invalid"):
+            raise ValueError("Comparison result status is missing or unsupported")
+        if not result.get("reference_arm_id") or not result.get("candidate_arm_id"):
+            raise ValueError("Comparison result arm identifiers are required")
         estimate, uncertainty, effect_size = _normalized_effect(result, effect_definition)
         participant_count = result.get("participant_count")
-        if not isinstance(participant_count, int) or participant_count < 0:
+        if not isinstance(participant_count, int) or isinstance(participant_count, bool) or participant_count < 0:
             raise ValueError("Comparison result participant_count is required")
         counts = {
-            "matched_sample_count": result.get("matched_sample_count", 0),
-            "valid_pair_count": result.get("valid_pair_count", 0),
-            "unmatched_reference_count": result.get("unmatched_reference_count", 0),
-            "unmatched_candidate_count": result.get("unmatched_candidate_count", 0),
-            "failed_reference_count": result.get("failed_reference_count", 0),
-            "failed_candidate_count": result.get("failed_candidate_count", 0),
-            "excluded_reference_count": result.get("excluded_reference_count", 0),
-            "excluded_candidate_count": result.get("excluded_candidate_count", 0),
-            "not_evaluated_reference_count": result.get("not_evaluated_reference_count", 0),
-            "not_evaluated_candidate_count": result.get("not_evaluated_candidate_count", 0),
-            "invalid_reference_count": result.get("invalid_reference_count", 0),
-            "invalid_candidate_count": result.get("invalid_candidate_count", 0),
-            "participant_count": participant_count,
+            field: _required_count(result, field)
+            for field in (
+                "matched_sample_count", "valid_pair_count",
+                "unmatched_reference_count", "unmatched_candidate_count",
+                "failed_reference_count", "failed_candidate_count",
+                "excluded_reference_count", "excluded_candidate_count",
+                "not_evaluated_reference_count", "not_evaluated_candidate_count",
+                "invalid_reference_count", "invalid_candidate_count",
+            )
         }
-        if any(not isinstance(value, int) or value < 0 for value in counts.values()):
-            raise ValueError("Comparison sample accounting must contain non-negative integers")
+        counts["participant_count"] = participant_count
+        _validate_optional_number(estimate, "effect_estimate")
+        _validate_optional_number(result.get("p_value"), "p_value", 0, 1)
+        _validate_optional_number(result.get("adjusted_p_value"), "adjusted_p_value", 0, 1)
+        _validate_optional_number(effect_size, "effect_size")
+        _validate_optional_number(uncertainty.get("lower"), "uncertainty.lower")
+        _validate_optional_number(uncertainty.get("upper"), "uncertainty.upper")
         report_results.append({
             "reference_arm_id": result.get("reference_arm_id"),
             "candidate_arm_id": result.get("candidate_arm_id"),
