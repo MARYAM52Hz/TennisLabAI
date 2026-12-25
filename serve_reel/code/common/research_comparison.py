@@ -193,7 +193,7 @@ def _pair_two_arms(*, reference_arm_id, candidate_arm_id, reference_records,
             ),
         })
     return {
-        "status": "paired" if pairs else "not_estimable",
+        "status": "paired" if counts["valid_pair_count"] else "not_estimable",
         "errors": [],
         "reference_arm_id": reference_arm_id,
         "candidate_arm_id": candidate_arm_id,
@@ -250,7 +250,72 @@ def pair_comparison_observations(*, comparison, observation_records_by_arm):
         if result["status"] == "invalid":
             errors.extend(result.get("errors", []))
     return {
-        "status": "invalid" if errors else "paired",
+        "status": ("invalid" if errors else
+                   "paired" if all(item["status"] == "paired" for item in results)
+                   else "not_estimable"),
         "errors": errors,
         "comparisons": results,
     }
+
+
+
+def validate_comparison_observation_bundle(*, comparison, metric_results_by_id,
+                                           observation_sets_by_id):
+    """Validate arm-to-result-to-observation-set references before reading payloads."""
+    errors = []
+    if not isinstance(comparison, dict) or comparison.get("artifact_type") != "comparison":
+        return ["comparison must be a Comparison artifact"]
+    arms = comparison.get("arms", [])
+    context = comparison.get("evaluation_context", {})
+    metric_ref = comparison.get("metric_ref", {})
+    snapshot_id = context.get("dataset_snapshot_id")
+    split_ids = set(context.get("split_manifest_ids", []))
+
+    for arm in arms:
+        arm_id = arm.get("arm_id", "<unknown>")
+        result_ids = arm.get("metric_result_ids", [])
+        observation_ids = arm.get("observation_set_ids", [])
+        if len(result_ids) != len(observation_ids):
+            errors.append("arm %s must provide one Observation Set for each Metric Result" % arm_id)
+        if len(set(result_ids)) != len(result_ids):
+            errors.append("arm %s contains duplicate Metric Result IDs" % arm_id)
+        if len(set(observation_ids)) != len(observation_ids):
+            errors.append("arm %s contains duplicate Observation Set IDs" % arm_id)
+
+        seen_observation_ids = set()
+        for result_id in result_ids:
+            result = metric_results_by_id.get(result_id)
+            if not isinstance(result, dict):
+                errors.append("arm %s Metric Result %s is missing" % (arm_id, result_id))
+                continue
+            ref = result.get("observation_set_ref", {})
+            observation_id = ref.get("artifact_id") if isinstance(ref, dict) else None
+            if observation_id not in observation_ids:
+                errors.append("arm %s Metric Result %s does not reference a listed Observation Set"
+                              % (arm_id, result_id))
+                continue
+            seen_observation_ids.add(observation_id)
+            observation_set = observation_sets_by_id.get(observation_id)
+            if not isinstance(observation_set, dict):
+                errors.append("arm %s Observation Set %s is missing" % (arm_id, observation_id))
+                continue
+            errors.extend(validate_metric_observation_set_link(
+                metric_result=result, observation_set=observation_set
+            ))
+            _add(errors, result.get("result_id") == result_id,
+                 "Metric Result mapping key does not match result_id")
+            _add(errors, result.get("metric_ref") == metric_ref,
+                 "Metric Result does not use the Comparison Metric")
+            _add(errors, result.get("baseline_ref") == arm.get("baseline_ref"),
+                 "Metric Result Baseline does not match its Comparison arm")
+            _add(errors, result.get("run_id") == arm.get("run_id"),
+                 "Metric Result Run does not match its Comparison arm")
+            _add(errors, result.get("trial_id") in arm.get("trial_ids", []),
+                 "Metric Result Trial is not listed in its Comparison arm")
+            _add(errors, result.get("dataset_snapshot_id") == snapshot_id,
+                 "Metric Result Dataset Snapshot does not match Comparison context")
+            _add(errors, result.get("split_manifest_id") in split_ids,
+                 "Metric Result Split Manifest is outside Comparison context")
+        _add(errors, seen_observation_ids == set(observation_ids),
+             "arm %s lists Observation Sets not linked by its Metric Results" % arm_id)
+    return errors
