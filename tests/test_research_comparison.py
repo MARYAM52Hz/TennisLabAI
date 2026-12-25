@@ -196,6 +196,43 @@ class MetricObservationSetLinkTests(unittest.TestCase):
                                 metric_result=result, observation_set=observation_set)))
 
 
+
+class StratificationPairingTests(unittest.TestCase):
+    def test_stratification_metadata_is_preserved_and_missing_values_are_explicit(self):
+        config = comparison()
+        config["stratification"] = {"dimensions": ["acquisition_track"]}
+        records = {
+            "base": [row("S-01", "right_elbow", 4.0)],
+            "candidate-a": [row("S-01", "right_elbow", 3.0)],
+            "candidate-b": [row("S-01", "right_elbow", 3.5)],
+        }
+        result = pair_comparison_observations(
+            comparison=config, observation_records_by_arm=records
+        )
+        self.assertEqual(result["status"], "paired")
+        self.assertEqual(
+            result["comparisons"][0]["pairs"][0]["stratification"],
+            {"acquisition_track": None},
+        )
+
+    def test_mismatched_stratification_metadata_invalidates_pair(self):
+        config = comparison()
+        config["stratification"] = {"dimensions": ["acquisition_track"]}
+        base = [dict(row("S-01", "right_elbow", 4.0), acquisition_track="field")]
+        candidate = [dict(row("S-01", "right_elbow", 3.0), acquisition_track="laboratory")]
+        result = pair_comparison_observations(
+            comparison=config,
+            observation_records_by_arm={
+                "base": base, "candidate-a": candidate,
+                "candidate-b": [dict(row("S-01", "right_elbow", 3.5),
+                                     acquisition_track="field")],
+            },
+        )
+        self.assertEqual(result["status"], "invalid")
+        self.assertTrue(any("mismatched stratification metadata" in error
+                            for error in result["errors"]))
+
+
 if __name__ == "__main__":
     unittest.main()
 
