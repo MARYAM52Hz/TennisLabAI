@@ -10,20 +10,20 @@ CHECK_SEVERITY = {
     "reference_type_compatibility": "critical",
     "reference_scope_compatibility": "critical",
     "coordinate_space_compatibility": "critical",
-    "keypoint_mapping_compatibility": "major",
+    "keypoint_mapping_compatibility": "critical",
     "reference_quality": "major",
     "reference_uncertainty": "major",
     "split_integrity": "critical",
     "participant_leakage": "critical",
     "test_partition_integrity": "critical",
-    "baseline_applicability": "major",
+    "baseline_applicability": "critical",
     "metric_validity": "critical",
     "metric_result_integrity": "critical",
     "dataset_snapshot_integrity": "critical",
-    "sample_adequacy": "major",
+    "sample_adequacy": "critical",
     "clustered_inference": "major",
     "stratification_coverage": "minor",
-    "failure_accounting": "major",
+    "failure_accounting": "critical",
     "computation_provenance": "major",
 }
 
@@ -51,11 +51,13 @@ def _decision(checks):
         c["severity"] == "critical" and c["status"] == "not_assessed"
         for c in checks
     )
-    if critical_failed:
+    major_failed = any(c["severity"] == "major" and c["status"] == "failed"
+                        for c in checks)
+    if critical_failed or major_failed:
         return "failed"
     if critical_unassessed:
         return "pending"
-    if any(c["status"] in {"warning", "not_assessed"} for c in checks):
+    if any(c["status"] in {"warning", "not_assessed", "failed"} for c in checks):
         return "passed_with_limitations"
     return "passed"
 
@@ -282,6 +284,7 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
         and _nonempty(comparison.get("computation", {}).get("code_commit"))
     )
     result_ids_seen = set()
+    arm_observation_counts = {}
     for arm in comparison.get("arms", []):
         baseline_ref = arm.get("baseline_ref", {})
         baseline = (baselines_by_ref or {}).get(
@@ -324,6 +327,7 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
                 result_integrity_ok = False
             if trial.get("split_manifest_id") not in split_ids:
                 result_integrity_ok = False
+        arm_observation_counts[arm.get("arm_id")] = 0
         for result_id in arm.get("metric_result_ids", []):
             result_ids_seen.add(result_id)
             result = (metric_results_by_id or {}).get(result_id)
@@ -352,6 +356,8 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
             if result.get("result", {}).get("unit") != metric.get("unit"):
                 result_integrity_ok = False
             sample_count = result.get("evaluated_sample_set", {}).get("sample_count")
+            if isinstance(sample_count, int) and sample_count >= 0:
+                arm_observation_counts[arm.get("arm_id")] += sample_count
             outcome = result.get("result", {})
             counts = [outcome.get("valid_count"), outcome.get("excluded_count"),
                       outcome.get("not_evaluated_count")]
@@ -407,6 +413,10 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
     sample_counts_match = (
         sample_design.get("participant_count") == len(selected_participants)
         and sample_design.get("serve_count") == len(selected_serves)
+        and bool(arm_observation_counts)
+        and all(count == sample_design.get("observation_count")
+                for count in arm_observation_counts.values())
+        and len(set(arm_observation_counts.values())) == 1
     )
     minimum = sample_design.get("minimum_participants_per_stratum")
     strata = sample_design.get("strata", [])
