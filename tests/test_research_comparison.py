@@ -233,6 +233,32 @@ class StratificationPairingTests(unittest.TestCase):
                             for error in result["errors"]))
 
 
+class RobustnessStratificationTests(unittest.TestCase):
+    def test_blur_and_occlusion_labels_are_preserved_for_paired_samples(self):
+        config = comparison()
+        config["stratification"] = {
+            "dimensions": ["blur_level", "occlusion_level"]
+        }
+        base = [dict(row("S-01", "right_elbow", 4.0),
+                     blur_level="high", occlusion_level="partial")]
+        candidate_a = [dict(row("S-01", "right_elbow", 3.0),
+                            blur_level="high", occlusion_level="partial")]
+        candidate_b = [dict(row("S-01", "right_elbow", 3.5),
+                            blur_level="high", occlusion_level="partial")]
+        result = pair_comparison_observations(
+            comparison=config,
+            observation_records_by_arm={
+                "base": base, "candidate-a": candidate_a,
+                "candidate-b": candidate_b,
+            },
+        )
+        self.assertEqual(result["status"], "paired")
+        self.assertEqual(
+            result["comparisons"][0]["pairs"][0]["stratification"],
+            {"blur_level": "high", "occlusion_level": "partial"},
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
 
