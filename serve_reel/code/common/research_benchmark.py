@@ -12,6 +12,7 @@ CHECK_SEVERITY = {
     "coordinate_space_compatibility": "critical",
     "keypoint_mapping_compatibility": "critical",
     "reference_quality": "major",
+    "reference_qualification": "critical",
     "reference_uncertainty": "major",
     "split_integrity": "critical",
     "participant_leakage": "critical",
@@ -72,7 +73,7 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
                               metric_results_by_id, dataset_snapshot,
                               split_manifests_by_id, trials_by_id,
                               reference_standard, sample_design,
-                              validation_id, created_at,
+                              validation_id, created_at, reference_qualification=None,
                               validator_repository, validator_commit,
                               validator_version="0.1.0", limitations=None):
     """Build a Benchmark Validation record and fail closed on critical gaps.
@@ -178,6 +179,65 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
            "Reference review/adjudication or measurement calibration evidence is required.")
     if not quality_ok:
         warnings.append("Reference quality evidence is incomplete")
+
+    qualification_status = "not_applicable"
+    qualification_ok = True
+    qualification_details = "Non-human reference modality; human annotation qualification does not apply."
+    if ref_type in {"human_verified_2d", "adjudicated_2d"}:
+        qualification_ok = False
+        qualification_status = "not_assessed"
+        qualification_details = "A versioned, scope-matched Reference Standard Qualification artifact is required."
+        if isinstance(reference_qualification, dict):
+            qref = reference_standard.get("qualification_ref") or {}
+            qstatus = reference_qualification.get("qualification", {}).get("status")
+            qstandard = reference_qualification.get("reference_standard", {})
+            metric_is_keypoint_2d = (
+                metric.get("metric_family") == "spatial_accuracy"
+                and "keypoint_2d_localization" in supported
+            )
+            exact_ref = (
+                reference_qualification.get("artifact_type") == "reference_standard_qualification"
+                and qref.get("artifact_id") == reference_qualification.get("qualification_id")
+                and qref.get("version") == qstandard.get("version")
+                and qstandard.get("reference_id") == ref_id
+                and qstandard.get("version") == ref_version
+            )
+            snapshot_match = (
+                qstandard.get("source_dataset_snapshot_id")
+                == comparison.get("evaluation_context", {}).get("dataset_snapshot_id")
+            )
+            schema_match = (
+                not metric_is_keypoint_2d
+                or qstandard.get("keypoint_schema_id") == reference_standard.get("keypoint_schema_id")
+            )
+            scope_match = (
+                not metric_is_keypoint_2d
+                or ("keypoints_2d" in qstandard.get("scope", [])
+                    and "keypoint_2d_localization" in qstandard.get("supported_quantities", []))
+            )
+            if qstatus == "not_qualified":
+                qualification_status = "failed"
+                qualification_details = "The linked human reference qualification explicitly rejected this reference."
+            elif qstatus not in {"qualified", "qualified_with_limitations"}:
+                qualification_status = "not_assessed"
+                qualification_details = "The linked human reference qualification is not complete."
+            elif not (exact_ref and snapshot_match and schema_match and scope_match):
+                qualification_status = "failed"
+                qualification_details = "Reference ID/version, source Snapshot, keypoint schema or qualified scope does not match."
+            elif qstatus == "qualified_with_limitations":
+                qualification_ok = True
+                qualification_status = "warning"
+                qualification_details = "Reference is qualified with limitations; interpretation must retain its declared scope and limitations."
+                warnings.extend(reference_qualification.get("qualification", {}).get("limitations", []))
+            else:
+                qualification_ok = True
+                qualification_status = "passed"
+                qualification_details = "Exact reference ID/version, source Snapshot, keypoint schema and qualified scope match."
+        if qualification_status == "failed":
+            errors.append("Human Reference Standard Qualification failed or does not match the benchmark scope")
+        elif qualification_status == "not_assessed":
+            warnings.append("Human Reference Standard Qualification is missing or incomplete")
+    _check(checks, "reference_qualification", qualification_status, qualification_details)
 
     uncertainty_ok = _nonempty(reference_standard.get("uncertainty_description"))
     _check(checks, "reference_uncertainty",
