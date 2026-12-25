@@ -324,6 +324,7 @@ def _comparison_result_for_pairs(*, paired, pairs, stratum, plan, method,
         for pair in valid_pairs
         if pair.get("identity", {}).get("participant_id") is not None
     }
+    result["participant_count"] = len(participant_ids)
     if len(participant_ids) < minimum_clusters or not valid_pairs:
         return result
 
