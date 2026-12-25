@@ -1,601 +1,343 @@
-# System Architecture
+# TennisLabAI System Architecture
+
+**Document type:** Research-framework architecture and target-system blueprint  
+**Status:** Architecture baseline; conceptual modules are not claims of implementation  
+**Scope:** Tennis serve as the initial research task, with an extensible path toward broader tennis movement analysis  
+**Companion document:** [Project Roadmap](roadmap.md)
+
+## 1. Project identity
+
+TennisLabAI is a research framework for evidence-grounded tennis movement understanding and performance intelligence. It is not a single pose-estimation model, a single video-processing script, or an assumption that every athlete must use laboratory equipment.
+
+The long-term system has two connected objectives:
+
+1. **Tennis Video Understanding:** identify and represent what is observable in tennis video, including players, court geometry, body pose, hands, racket, ball, temporal phases, and events.
+2. **Tennis Performance Intelligence:** interpret validated observations in biomechanical and task context, characterize an athlete's own movement and performance, identify potentially meaningful technique issues, and support evidence-based coaching decisions.
+
+The second objective depends on the first, but neither a detected anomaly nor a statistical difference is automatically a technical error. A coaching recommendation requires additional evidence and human interpretation.
+
+## 2. Scope and acquisition strategy
+
+### 2.1 Initial task scope
+
+The initial research scope is the **tennis serve**, using both **side and back views** and preserving whether the camera is fixed or moving. These are acquisition descriptors, not a claim that every view or camera condition is already supported by every executable module.
+
+The system must preserve the distinction between the broad research dataset and the narrower assumptions of any current analysis tool.
+
+### 2.2 Two acquisition tracks
+
+| Track | Intended evidence | Architectural policy |
+|---|---|---|
+| Field Acquisition | Player-submitted consumer-phone video; variable camera, lighting, frame rate, resolution, compression, blur, and camera motion | Must not require expensive cameras, multiple views, or wearable sensors. Preserve acquisition limitations and support task-specific quality assessment and abstention. |
+| Controlled Laboratory Acquisition | Team-recorded video and, where available, synchronized reference instruments such as IMUs or motion capture | Use explicit calibration, clock-domain, synchronization, coordinate-frame, instrument, and uncertainty records. A sensor is not assumed to be available merely because the architecture supports it. |
+
+Both tracks use shared canonical data and quantity contracts while retaining separate provenance, acquisition protocols, and validity domains.
+
+RGB video is the minimum intended field input. IMU is an optional laboratory modality, not a universal ground truth. EMG, force plates, high-speed cameras, and instrumented rackets remain optional future integrations whose availability must be established independently.
+
+## 3. System boundaries: framework versus executable applications
+
+TennisLabAI has a broad research-framework target and may contain smaller executable applications.
 
-## TennisLabAI: A Multimodal AI Framework for Tennis Biomechanics
+- **Research Framework:** the long-term architecture, scientific contracts, data governance, evaluation, and connected research modules.
+- **Serve Reel:** a bounded executable application for preparing and analysing a tennis-serve video using its supported input and calibration assumptions.
+- **Annotation Protocol:** the companion source of annotation definitions and canonical data contracts. Its schemas and versions must be pinned when consumed.
+- **Future Research Modules:** planned capabilities such as general field-video understanding, multimodal estimation, OpenSim integration, performance intelligence, and continual learning.
 
-# 1. Overview
+A feature described in this architecture or roadmap is a design target until code, tests, validation evidence, and an implementation status establish otherwise. The existence of a schema or validator does not imply that the corresponding end-to-end scientific capability is implemented.
 
-TennisLabAI is a modular research framework designed for multimodal biomechanical analysis of tennis movements.
+## 4. Architectural principles
+
+1. **Evidence before inference.** Preserve original observations and distinguish them from estimates, derived quantities, model-implied values, interpolation, predictions, and human corrections.
+2. **Raw data is immutable.** Preprocessing creates versioned derived artifacts; it never silently replaces the original recording.
+3. **Uncertainty is first-class.** Missing, unknown, uncalibrated, non-identifiable, and low-confidence states must remain explicit. Unknown uncertainty is never treated as zero.
+4. **Task- and quantity-specific validity.** A trial can be suitable for 2D ball tracking but unsuitable for 3D biomechanics. A poor wrist estimate does not invalidate every joint.
+5. **Modality-aware design.** Field video must remain useful without laboratory sensors. Multimodal fusion is conditional on valid synchronization, calibration, coordinate compatibility, and incremental evidence.
+6. **Independent validation.** A model cannot validate itself merely by agreeing with another model that shares its data, assumptions, or failure modes.
+7. **Human scientific oversight.** Automated outputs remain reviewable, traceable, and reversible. No model or agent can grant scientific approval or deploy a model autonomously.
+8. **Reproducibility by construction.** Pin data, annotation, schema, split, model, code, preprocessing, calibration, configuration, and policy versions.
+9. **Modular evolution.** Start with a maintainable modular monolith and stable interfaces; introduce distributed services only when measured requirements justify them.
+10. **No unsupported clinical claims.** Performance analysis is not medical diagnosis, injury prediction, or clinical assessment without a separately designed and validated scope.
 
-The framework integrates wearable inertial sensing, markerless computer vision, musculoskeletal simulation, and artificial intelligence to investigate human movement, performance, and injury-related biomechanical factors.
+## 5. High-level architecture
 
-The primary goal of TennisLabAI is to develop a reproducible pipeline that enables comparison between laboratory-grade wearable sensing systems and camera-based motion analysis approaches in real-world sports environments.
+The system is organized into connected planes. These are logical responsibilities, not a requirement to deploy separate microservices.
 
----
+~~~text
+                  HUMAN SCIENTIFIC SUPERVISOR
+             Coach / Expert Review / Athlete Context
+                              |
+                              v
++-------------------------------------------------------------+
+| Governance, Review, Evidence, Policy and Autonomy Control   |
++-------------------------------------------------------------+
+                              |
+                              v
++-------------------------------------------------------------+
+| Performance Intelligence and Research Interpretation       |
+| Baselines | Technique Hypotheses | Longitudinal Change       |
+| Learning | Coaching Support | Research Questions             |
++-------------------------------------------------------------+
+                              |
+                              v
++-------------------------------------------------------------+
+| Scientific Estimation and Validation                       |
+| Quantity Registry | Physics | Biomechanics | Identifiability|
+| Reference Data | Metrology | Benchmarks | Reproducibility    |
++-------------------------------------------------------------+
+                              |
+                              v
++-------------------------------------------------------------+
+| Perception and Temporal Understanding                      |
+| Player | Pose | Hands | Racket | Ball | Court | Events       |
+| Multi-model Estimation | Tracking | Uncertainty              |
++-------------------------------------------------------------+
+                              |
+                              v
++-------------------------------------------------------------+
+| Acquisition and Evidence Preparation                       |
+| Field Video | Laboratory Streams | QC | Preprocessing       |
+| Annotation | Dataset Governance | Synchronization           |
++-------------------------------------------------------------+
+                              |
+                              v
++-------------------------------------------------------------+
+| Data and Execution Foundation                              |
+| Immutable Artifact Store | Metadata | Schemas | Runs        |
+| Workflow | Provenance | Logs | Access and Retention          |
++-------------------------------------------------------------+
+~~~
 
-# 2. Research Motivation
+Every layer consumes versioned artifacts and emits artifacts with provenance, status, limitations, and explicit dependencies. The diagram does not imply that every layer is currently executable.
 
-Traditional biomechanical analysis relies on laboratory systems such as optical motion capture, force plates, and wearable sensors.
+## 6. Core capability groups
 
-Although these systems provide accurate measurements, they are often:
+### 6.1 Acquisition, provenance, and trial context
 
-* Expensive
-* Time-consuming
-* Difficult to deploy outside laboratories
-* Limited in scalability
+Responsibilities:
 
-Recent advances in computer vision enable markerless motion capture using RGB cameras.
+- Represent participants using privacy-preserving identifiers and maintain Session, Experiment, Trial, Stream, and acquisition-track relationships.
+- Preserve source video, original metadata, hashes, timestamps, frame count, nominal and actual frame timing, and camera status.
+- Keep Field and Laboratory provenance distinct.
+- Record consent, permitted use, access policy, retention, and dataset eligibility.
+- Preserve the original source even when decoding, transcoding, or preprocessing creates derived files.
 
-However, important research questions remain regarding:
+A trial may contain multiple streams, but a multi-view or multi-sensor trial must not be assumed synchronized merely because files share a trial identifier.
 
-* Accuracy compared with laboratory measurements
-* Robustness under real-world conditions
-* Reliability for sports biomechanics applications
+### 6.2 Data quality and uncertainty-aware preprocessing
 
-TennisLabAI addresses these challenges through multimodal sensing and AI-based analysis.
+Quality is assessed at multiple levels:
 
----
+- Video integrity and container/codec metadata.
+- Frame-level blur, exposure, noise, compression, sharpness, and missing/duplicated frames.
+- Temporal-window camera motion, frame drops, timestamp regularity, and motion-blur variation.
+- Region-level player, joint, ball, racket, and court-line visibility.
+- Task-specific suitability for pose, ball, racket, court, event, or biomechanical estimation.
 
-# 3. System Objectives
+Preprocessing is task-aware. Denoising, contrast enhancement, sharpening, stabilization, resizing, super-resolution, and frame interpolation can change evidence. Each operation therefore requires versioned parameters, coordinate/time transforms where relevant, impact assessment, and validation against original evidence. Generative enhancement must never be treated as direct observation or a reference standard.
 
-The framework is designed to:
+The system retains original and processed views together. Synthetic or interpolated content is explicitly marked.
 
-* Acquire synchronized multimodal biomechanical data.
-* Estimate human motion using wearable sensors and computer vision.
-* Compare markerless motion capture with IMU-based measurements.
-* Perform musculoskeletal analysis using OpenSim.
-* Extract meaningful biomechanical features.
-* Develop AI models for performance analysis and injury risk assessment.
-* Provide a reproducible research platform for tennis biomechanics.
+### 6.3 Annotation, review, and label governance
 
----
+The annotation workflow is model-assisted but human-governed:
 
-# 4. Design Principles
+1. Generate candidate labels with suitable models or tools.
+2. Present source evidence, temporal context, and model uncertainty.
+3. Allow human correction and adjudication.
+4. Preserve source labels, proposed labels, corrections, and adjudicated labels as distinct versions.
+5. Record annotator identity under appropriate privacy controls, task scope, rationale, and review history.
+6. Assess annotation quality and reference eligibility before a dataset is used as a benchmark or training source.
 
-The architecture follows the following principles:
+The initial annotation domain includes court geometry and lines, player, body keypoints, hands, racket components, ball, and temporally grounded events and serve phases. The companion Annotation Protocol remains the authoritative source for the exact label taxonomy and schema version.
 
-## Modularity
+Model-generated labels are never marked human-verified by default. Human agreement is evidence about annotation reliability, not proof of absolute physical truth.
 
-Each component can be developed and evaluated independently.
+### 6.4 Perception, tracking, and temporal understanding
 
-## Reproducibility
+Perception is a collection of task-specific capabilities rather than one monolithic model:
 
-All experiments, processing steps, and decisions should be documented.
+- Player detection and identity/track continuity.
+- Multi-model 2D pose estimation, including per-joint selection or fusion when validated.
+- Hand and wrist estimation with visibility and occlusion state.
+- Racket detection, component/face/handle representation, and tracking.
+- Ball detection, localization, and trajectory tracking.
+- Court, line, intersection, and net understanding.
+- Serve phases and event detection, including racket-ball and ball-ground events.
 
-## Extensibility
+Temporal reasoning must preserve native timestamps, variable frame rate, dropped frames, and the temporal resolution limits of the source. Event times may be directly observed, bracketed within an interval, estimated by a model, or unresolved. Synthetic frames cannot silently increase the claimed temporal precision.
 
-The framework should support additional sensors, models, and sports.
+### 6.5 Calibration, measurement science, and coordinate systems
 
-## Multimodal Integration
+Calibration and metrology are shared scientific infrastructure, not optional post-processing details.
 
-Different sensing modalities should complement each other.
+The system must distinguish image pixels, normalized image coordinates, camera coordinates, world/lab coordinates, court coordinates, body-local coordinates, anatomical coordinates, and sensor-local coordinates. Each transform records direction, units, axes, conventions, calibration source, version, validity interval, and uncertainty.
 
-## Scientific Transparency
+Camera calibration distinguishes planar homography from full 3D calibration. A court homography does not, by itself, recover arbitrary 3D body motion. IMU processing requires sensor identity, placement, sensor-to-segment calibration, sampling, clock domain, orientation convention, drift assessment, and synchronization evidence.
 
-All assumptions, methodologies, and decisions should be traceable.
+Measurement records distinguish accuracy, precision, resolution, repeatability, reproducibility, bias, drift, and uncertainty. Longitudinal change must be compared with measurement error and the athlete's natural variability.
 
----
+### 6.6 Multimodal synchronization and fusion
 
-# 5. High-Level System Architecture
+Fusion is conditional, quantity-specific, and uncertainty-aware.
 
-The complete system consists of seven major modules:
+- Preserve each modality's native timestamps and clock domain.
+- Estimate offset and drift; a constant offset is insufficient when clocks drift.
+- Validate temporal alignment and coordinate transforms before fusion.
+- Prefer late fusion as the initial strategy; intermediate and early fusion require task-specific evidence.
+- Compare each modality's incremental value through ablation and missing-modality tests.
+- Preserve disagreement and competing hypotheses when sources conflict.
+- Support single-source selection, weighted fusion, feature fusion, constraint-guided fusion, temporal fusion, conflict preservation, and abstention.
 
-1. Data Acquisition
-2. Pose Estimation
-3. IMU Processing
-4. Sensor Fusion
-5. Musculoskeletal Simulation
-6. Machine Learning
-7. Evaluation and Visualization
+Agreement between modalities is not automatically independent validation. Shared data, calibration, or model assumptions must be recorded because errors may be correlated.
 
-The overall pipeline:
+### 6.7 Quantity registry, physics, and biomechanics
 
-```
-Athlete
+A canonical Quantity Registry defines each target quantity, units, coordinate frame, temporal support, valid domain, dependencies, and allowed epistemic status.
 
-↓
+The architecture separates:
 
-Wearable IMU + RGB Cameras
+- Quantity definition.
+- Raw or reference observation.
+- Model estimate.
+- Derived quantity.
+- Model-implied quantity.
+- Human-corrected quantity.
+- Metric definition and metric result.
 
-↓
+Physics- and biomechanics-informed estimators act as constraints, priors, and consistency checks; they do not overwrite visual evidence or manufacture observations. Relevant engines may include court geometry, ball dynamics, racket impact, human biomechanics, and physical-consistency assessment.
 
-Data Synchronization
+OpenSim is a possible biomechanical analysis backend, not an end-to-end video model. Inverse kinematics, inverse dynamics, static optimization, joint moments, and muscle-force estimates each have different input and reference requirements. For example, inverse dynamics generally requires external-force information; kinematics alone does not establish measured joint moments or muscle forces.
 
-↓
+The system must assess observability and identifiability separately. A numerically stable estimate is not necessarily uniquely identifiable physiologically. Valid outcomes include identifiable, partially identifiable, non-identifiable, and insufficient data.
 
-Pose Estimation + IMU Processing
+### 6.8 Reference data, metrology, benchmarks, and reproducibility
 
-↓
+A reference is quantity- and purpose-specific. Raw instrument measurements, expert-adjudicated annotations, human labels, instrument-derived estimates, and model outputs are different evidence classes. No source is an absolute ground truth for every quantity.
 
-Sensor Fusion
+Each reference definition records method, instrument, calibration, coordinate frame, temporal/spatial resolution, uncertainty, known errors, validity domain, and approval status. Eligibility is assessed per Trial × Quantity.
 
-↓
+Benchmarking is separated from dataset management and metric computation. There is no single score that validates the entire system. Evaluation is reported by task, joint, view, participant, acquisition track, recording condition, and supported domain as appropriate.
 
-OpenSim Biomechanical Simulation
+The reproducibility layer pins exact code, data snapshot, annotation, schema, split, model, preprocessing, calibration, configuration, environment, seed, and policy. Test partitions remain protected from model selection and training feedback. Independent validation is distinct from producer-side testing.
 
-↓
+### 6.9 Performance intelligence and athlete-specific interpretation
 
-Machine Learning Models
+The system progresses through distinct interpretation levels:
 
-↓
+1. **Observation:** what is visible or measured?
+2. **Kinematic interpretation:** what movement pattern is estimated?
+3. **Biomechanical hypothesis:** what mechanisms might explain it, and what competing explanations remain?
+4. **Technique assessment:** is there evidence of a task-relevant issue for this athlete and context?
+5. **Coaching support:** what intervention could be considered, and how should its effect be evaluated?
 
-Evaluation
+An unusual movement is not automatically an error. The system must distinguish natural variation, measurement artefact, context-driven adaptation, technique change, and a potential technique issue.
 
-↓
+Athlete profiles are versioned and may include anthropometry, range of motion, kinematic baseline, performance baseline, and individual variability. Comparisons prioritize the athlete's own context-matched history. Cross-athlete comparison requires compatible tasks, contexts, and measurement definitions.
 
-Visualization and Interpretation
-```
+Longitudinal analysis distinguishes transient change, persistent change, context-explained change, natural variability, and measurement-indeterminate outcomes. Performance improvement, adaptation, learning, retention, and transfer are separate claims.
 
----
+### 6.10 Human feedback, active learning, and continual learning
 
-# 6. System Modules
+Feedback sources remain distinct:
 
-# 6.1 Data Acquisition Module
+- Perceptual feedback about labels and visible events.
+- Scientific feedback about measurement, inference, and validity.
+- Coaching feedback about athlete-specific interpretation and intervention preferences.
 
-## Purpose
+Disagreements and adjudications are preserved. Coach preference is not evidence of intervention efficacy. Feedback must pass provenance, quality, adjudication, and learning-eligibility checks before it enters a training set.
 
-Collect multimodal measurements from tennis movements.
+Active learning selects frames, temporal windows, tracks, trials, or participant sessions according to calibrated uncertainty, model disagreement, out-of-distribution evidence, temporal inconsistency, scientific impact, and coverage gaps. Selection is budget-aware and includes protected random audits.
 
-## Data Sources
+Continual learning must control forgetting, domain shift, and regression. Candidate updates are evaluated on frozen and appropriately disjoint benchmarks. Drift detection may trigger review; it does not authorize training, release, or deployment by itself.
 
-### Wearable Sensors
+### 6.11 Agent orchestration and research operations
 
-Noraxon Ultium myoMOTION IMU system.
+Agents are constrained workflow workers, not unrestricted scientific authorities or free-form LLMs.
 
-Collected measurements:
+- Models estimate; agents execute bounded tasks and produce artifacts.
+- An orchestrator resolves dependencies and schedules work.
+- Independent validators check structural and cross-artifact consistency.
+- A policy engine enforces permissions, risk, and autonomy limits.
+- Human reviewers adjudicate scientific and coaching decisions.
 
-* Segment orientation
-* Angular velocity
-* Linear acceleration
-* Sensor timestamps
+The first implementation target is a modular monolith with clear Python interfaces, schema validation, persistent metadata, immutable artifact storage, durable task execution, structured logs, and reproducible workflow records. A service split is justified only by demonstrated scaling or isolation needs.
 
-### Camera System
+A workflow is a dependency graph. Failure in one branch should not invalidate unrelated outputs: invalid camera calibration may block a 3D estimate while allowing a valid 2D observation to remain available. On unsafe or unsupported conditions, the system must fail closed, abstain, or escalate.
 
-RGB and high-speed video recordings.
+## 7. Canonical evidence and artifact lifecycle
 
-Collected information:
+Every meaningful output should carry:
 
-* Human appearance
-* Body movement
-* Racket motion
-* Ball trajectory
+- Stable artifact ID and version.
+- Artifact type and schema version.
+- Source artifact IDs and exact versions.
+- Producer model, agent, code commit, and configuration.
+- Creation time and relevant native timestamps.
+- Coordinate frame and units, where applicable.
+- Epistemic status and uncertainty.
+- Quality and eligibility assessments.
+- Validity domain and limitations.
+- Review, adjudication, and approval history.
 
-### Experimental Metadata
+The intended lineage is:
 
-Includes:
+~~~text
+Raw Stream
+  -> Integrity and Quality Assessment
+  -> Versioned Preprocessing
+  -> Annotation / Perception Observations
+  -> Tracking and Temporal Records
+  -> Calibrated Quantities
+  -> Physics / Biomechanics Estimates
+  -> Reference and Scientific Validation
+  -> Performance Interpretation
+  -> Human Review and Decision
+  -> Eligible Feedback / Learning Snapshot
+~~~
 
-* Participant information
-* Trial information
-* Equipment configuration
-* Environmental conditions
+This is a dependency model, not a mandatory single path. A module may produce a valid partial result when another dependency is unavailable.
 
----
+## 8. Human scientific supervision and autonomy
 
-# 6.2 Pose Estimation Module
+The Human Scientific Supervisor defines acceptance criteria, reviews ambiguous or high-impact evidence, adjudicates scientific disagreements, approves dataset/reference releases, and authorizes model and policy changes. The interface should use risk-based review rather than requiring manual inspection of every frame, while retaining random audits of auto-accepted cases.
 
-## Purpose
+Autonomy is bounded by module, task, domain, and risk:
 
-Estimate human body kinematics from RGB video without physical markers.
+| Level | Allowed behaviour |
+|---|---|
+| L0 — Observe | Produce observations and reports only. |
+| L1 — Assist | Suggest labels, analyses, experiments, or actions for human review. |
+| L2 — Bounded execution | Execute pre-approved, low-risk, reversible tasks. |
+| L3 — Conditional autonomy | Operate only in explicitly validated domains with monitoring, rollback, and escalation. |
+| L4 — Broad autonomy | A distant research target requiring extensive independent validation and hard safety boundaries; not an assumed project capability. |
 
-## Potential Methods
+No level grants an agent authority to fabricate evidence, waive a quality gate, approve its own validation, change a protected test set, or deploy a model without the required human authorization.
 
-* MediaPipe Pose
-* RTMPose
-* OpenPose
-* OpenCap
-* Future vision-based models
+## 9. Implementation status and claims boundary
 
-## Inputs
+This document describes the target research architecture. It does not assert that every module above exists in the repository.
 
-* RGB video frames
+At the main baseline used for this architecture update:
 
-## Outputs
+- The repository contains the bounded Serve Reel application and its supporting documentation.
+- The Serve Reel implementation has narrower input, calibration, and analysis assumptions than the full research framework.
+- The broader Field/Laboratory acquisition architecture, general multimodal fusion, full reference-data governance, complete physics/biomechanics engines, athlete-specific coaching, and autonomous research workflow remain architectural targets unless separately evidenced by merged code and validation.
+- Pull requests and unmerged branches are not part of main; their work must not be described as released implementation.
+- A passing unit test or schema-validation test establishes only the tested contract or code path. It does not establish end-to-end measurement accuracy, scientific validity, or generalization.
 
-* 2D keypoints
-* 3D joint coordinates
-* Skeleton trajectories
-* Confidence scores
+Implementation status should be maintained with explicit labels such as **implemented**, **tested**, **validated within scope**, **proposed**, **blocked**, and **optional**. These labels are not interchangeable.
 
-## Challenges
+## 10. Architectural decision rule
 
-* Occlusion
-* Lighting variation
-* Camera viewpoint changes
-* Fast tennis movements
+When choosing the next implementation step, prioritize:
 
----
+1. A clear scientific question and target quantity.
+2. Required data and a defensible reference strategy.
+3. Provenance, calibration, and uncertainty requirements.
+4. A minimal, independently testable capability.
+5. A benchmark and acceptance criterion.
+6. Human review and failure/abstention behaviour.
+7. Reproducible implementation and only then broader automation.
 
-# 6.3 IMU Processing Module
-
-## Purpose
-
-Process inertial measurements collected from wearable sensors.
-
-## Processing Steps
-
-* Sensor calibration
-* Noise filtering
-* Drift correction
-* Coordinate transformation
-* Synchronization
-* Feature extraction
-
-## Outputs
-
-* Joint angles
-* Segment orientation
-* Angular velocity
-* Range of motion
-* Movement dynamics
-
----
-
-# 6.4 Sensor Fusion Module
-
-## Purpose
-
-Combine information from computer vision and wearable sensing.
-
-## Motivation
-
-Computer vision provides:
-
-* Global spatial information
-* Markerless measurement
-
-IMU provides:
-
-* High-frequency motion information
-* Robust orientation estimation
-
-## Potential Methods
-
-* Kalman Filter
-* Extended Kalman Filter
-* Complementary Filter
-* Deep Learning Fusion
-* Transformer-based fusion models
-
-## Outputs
-
-* Improved kinematic estimation
-* Reduced uncertainty
-* Robust movement representation
-
----
-
-# 6.5 Musculoskeletal Simulation Module
-
-## Purpose
-
-Estimate biomechanical variables that cannot be directly measured.
-
-## Platform
-
-OpenSim
-
-## Inputs
-
-* Human kinematics
-* Anthropometric information
-* Sensor measurements
-
-## Outputs
-
-* Joint moments
-* Joint reaction forces
-* Muscle forces
-* Muscle activation estimation
-
----
-
-# 6.6 Machine Learning Module
-
-## Purpose
-
-Develop AI models for biomechanical interpretation.
-
-## Applications
-
-* Stroke classification
-* Performance assessment
-* Movement quality evaluation
-* Injury risk prediction
-
-## Candidate Models
-
-* Random Forest
-* XGBoost
-* LSTM
-* Transformers
-* Graph Neural Networks
-
-## Inputs
-
-* IMU features
-* Pose features
-* OpenSim outputs
-* Fused representations
-
----
-
-# 6.7 Evaluation and Visualization Module
-
-## Purpose
-
-Validate the framework and provide interpretable results.
-
-## Evaluation Metrics
-
-Agreement analysis:
-
-* RMSE
-* MAE
-* Pearson correlation
-* Intraclass Correlation Coefficient (ICC)
-* Bland-Altman analysis
-
-Visualization:
-
-* Skeleton animation
-* Joint trajectory plots
-* Biomechanical graphs
-* Interactive dashboards
-
----
-
-# 7. Data Architecture
-
-## Overview
-
-TennisLabAI uses a multimodal data architecture to organize, process, and analyze heterogeneous biomechanical data.
-
-The architecture ensures:
-
-* Data traceability
-* Reproducibility
-* Synchronization
-* Standardized processing
-
----
-
-# 7.1 Raw Data Layer
-
-Contains original measurements.
-
-```
-data/raw/
-
-├── imu/
-├── video/
-└── metadata/
-```
-
-Examples:
-
-IMU recordings:
-
-* Orientation
-* Acceleration
-* Angular velocity
-
-Video recordings:
-
-* RGB sequences
-* High-speed videos
-
----
-
-# 7.2 Processing Layer
-
-Processed data after preprocessing.
-
-```
-data/processed/
-
-├── synchronized/
-├── kinematics/
-├── features/
-└── simulations/
-```
-
----
-
-# 7.3 Analysis Layer
-
-Contains:
-
-* Machine learning inputs
-* Statistical results
-* Experimental outputs
-
----
-
-# 7.4 Data Processing Pipeline
-
-```
-Raw Measurements
-
-↓
-
-Calibration
-
-↓
-
-Synchronization
-
-↓
-
-Filtering
-
-↓
-
-Feature Extraction
-
-↓
-
-Sensor Fusion
-
-↓
-
-Biomechanical Analysis
-
-↓
-
-Machine Learning
-
-↓
-
-Results
-```
-
----
-
-# 8. Experiment Architecture
-
-## Overview
-
-The experiment architecture defines how biomechanical experiments are designed, recorded, processed, and evaluated.
-
----
-
-# 8.1 Experimental Objectives
-
-Experiments aim to:
-
-* Compare IMU and vision-based motion estimation.
-* Evaluate accuracy of markerless biomechanics.
-* Investigate tennis-specific movement patterns.
-
----
-
-# 8.2 Participants
-
-Information to collect:
-
-* Participant ID
-* Age group
-* Playing experience
-* Dominant hand
-* Anthropometric measurements
-
-Participant data should be anonymized.
-
----
-
-# 8.3 Equipment Setup
-
-Experimental equipment:
-
-## Wearable System
-
-Noraxon Ultium myoMOTION IMU
-
-## Camera System
-
-RGB cameras / high-speed cameras
-
-## Software Tools
-
-* Computer Vision pipelines
-* OpenSim
-* Machine Learning models
-
----
-
-# 8.4 Tennis Tasks
-
-Potential tasks:
-
-* Serve
-* Forehand
-* Backhand
-* Volley
-* Ready position
-
-Each task should include multiple repetitions.
-
----
-
-# 8.5 Data Synchronization Strategy
-
-Synchronization between modalities is required.
-
-Possible approaches:
-
-* Hardware synchronization
-* Timestamp alignment
-* Motion event synchronization
-
-Examples:
-
-* Racket-ball impact
-* Ground contact
-* Initial movement onset
-
----
-
-# 8.6 Analysis Pipeline
-
-```
-Experiment Trial
-
-↓
-
-Data Collection
-
-↓
-
-Synchronization
-
-↓
-
-Processing
-
-↓
-
-Feature Extraction
-
-↓
-
-Biomechanical Analysis
-
-↓
-
-Statistical Evaluation
-
-↓
-
-Interpretation
-```
-
----
-
-# 8.7 Validation Strategy
-
-The framework will be validated through:
-
-* Comparison between sensing modalities
-* Statistical agreement analysis
-* Cross-validation
-* Generalization testing
-
----
-
-# 9. Future Extensions
-
-Future developments may include:
-
-* Real-time biomechanical feedback
-* EMG integration
-* Force sensing integration
-* Foundation models for human motion
-* Robotics and human movement applications
-* Extension to other sports
-
----
-
-# 10. Summary
-
-TennisLabAI provides an integrated framework combining sensing, perception, simulation, and artificial intelligence for advanced tennis biomechanics research.
-
-The architecture is designed to support reproducible experiments, multimodal analysis, and future scientific development.
+The project should expand from reliable, evidence-grounded serve understanding toward biomechanical and performance intelligence—not from a large collection of unvalidated features toward an unsupported claim of a complete autonomous coach.
