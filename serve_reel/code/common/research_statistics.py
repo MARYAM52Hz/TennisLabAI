@@ -271,12 +271,98 @@ def adjust_p_values(p_values, method="holm"):
     return adjusted
 
 
+def _comparison_result_for_pairs(*, paired, pairs, stratum, plan, method,
+                                  estimand, n_resamples, seed, minimum_clusters):
+    valid_pairs = [pair for pair in pairs
+                   if _finite_number(pair.get("candidate_minus_reference"))]
+    counts = {
+        "matched_sample_count": len(pairs),
+        "unmatched_reference_count": 0,
+        "unmatched_candidate_count": 0,
+        "failed_reference_count": sum(
+            pair.get("reference_status") == "inference_failed" for pair in pairs
+        ),
+        "failed_candidate_count": sum(
+            pair.get("candidate_status") == "inference_failed" for pair in pairs
+        ),
+        "excluded_reference_count": sum(
+            pair.get("reference_status") == "excluded" for pair in pairs
+        ),
+        "excluded_candidate_count": sum(
+            pair.get("candidate_status") == "excluded" for pair in pairs
+        ),
+        "not_evaluated_reference_count": sum(
+            pair.get("reference_status") == "not_evaluated" for pair in pairs
+        ),
+        "not_evaluated_candidate_count": sum(
+            pair.get("candidate_status") == "not_evaluated" for pair in pairs
+        ),
+        "invalid_reference_count": sum(
+            pair.get("reference_status") == "invalid" for pair in pairs
+        ),
+        "invalid_candidate_count": sum(
+            pair.get("candidate_status") == "invalid" for pair in pairs
+        ),
+        "valid_pair_count": len(valid_pairs),
+    }
+    result = {
+        "reference_arm_id": paired.get("reference_arm_id"),
+        "candidate_arm_id": paired.get("candidate_arm_id"),
+        "stratum": stratum,
+        **counts,
+        "effect_estimate": None,
+        "uncertainty": {"method": "none", "confidence_level": None,
+                        "lower": None, "upper": None},
+        "p_value": None,
+        "adjusted_p_value": None,
+        "effect_size": None,
+        "status": "not_estimable",
+    }
+    participant_ids = {
+        pair.get("identity", {}).get("participant_id")
+        for pair in valid_pairs
+        if pair.get("identity", {}).get("participant_id") is not None
+    }
+    if len(participant_ids) < minimum_clusters or not valid_pairs:
+        return result
+
+    sign = -1 if plan.get("effect_definition") == "reference_minus_candidate" else 1
+    if sign == -1:
+        valid_pairs = [
+            dict(pair, candidate_minus_reference=-pair["candidate_minus_reference"])
+            for pair in valid_pairs
+        ]
+    if method == "cluster_bootstrap":
+        estimate = cluster_bootstrap_paired_difference(
+            valid_pairs, estimand=estimand,
+            confidence_level=plan.get("confidence_level", 0.95),
+            n_resamples=n_resamples, seed=seed,
+        )
+        result["uncertainty"] = {
+            "method": "cluster_bootstrap",
+            "confidence_level": estimate["confidence_level"],
+            "lower": estimate["lower"], "upper": estimate["upper"],
+        }
+        result["effect_estimate"] = estimate["estimate"]
+    elif method == "paired_permutation":
+        estimate = paired_cluster_sign_flip_test(
+            valid_pairs, estimand=estimand, seed=seed,
+        )
+        result["p_value"] = estimate["p_value"]
+        result["effect_estimate"] = estimate["estimate"]
+    else:
+        result["effect_estimate"] = _point_estimate(_cluster_rows(valid_pairs), estimand)
+    result["effect_size"] = standardized_paired_effect_size(valid_pairs)
+    result["status"] = "computed"
+    return result
+
+
 def compute_comparison_statistics(*, comparison, pairing_result, n_resamples=2000,
                                   seed=0):
-    """Compute declared paired estimates and supported cluster-aware inference.
+    """Compute overall and prespecified one-dimensional stratified comparisons.
 
-    Supported inferential methods are cluster_bootstrap and paired_permutation.
-    Other schema-declared methods fail closed until implemented and tested.
+    Each declared dimension is analyzed independently. The engine does not create
+    Cartesian interactions. Missing labels form an explicit null stratum.
     """
     if pairing_result.get("status") == "invalid":
         return {"status": "invalid", "errors": pairing_result.get("errors", []),
@@ -298,8 +384,12 @@ def compute_comparison_statistics(*, comparison, pairing_result, n_resamples=200
                 "errors": ["effect definition is not implemented: %s" % effect_definition],
                 "results": []}
 
+    stratification = comparison.get("stratification", {})
+    dimensions = stratification.get("dimensions", [])
+    minimum_clusters = max(2, stratification.get("minimum_cluster_count") or 2)
     results = []
     errors = []
+
     for paired in pairing_result.get("comparisons", []):
         if paired.get("status") != "paired":
             results.append({
@@ -314,62 +404,34 @@ def compute_comparison_statistics(*, comparison, pairing_result, n_resamples=200
                 "status": "not_estimable",
             })
             continue
-        pairs = paired.get("pairs", [])
-        valid_pairs = [pair for pair in pairs
-                       if _finite_number(pair.get("candidate_minus_reference"))]
-        if not valid_pairs:
-            errors.append("candidate %s has no valid paired observations"
-                          % paired.get("candidate_arm_id"))
-            continue
-        sign = -1 if plan.get("effect_definition") == "reference_minus_candidate" else 1
-        if sign == -1:
-            valid_pairs = [
-                dict(pair, candidate_minus_reference=-pair["candidate_minus_reference"])
-                for pair in valid_pairs
-            ]
+
+        all_pairs = paired.get("pairs", [])
         try:
-            if method == "cluster_bootstrap":
-                estimate = cluster_bootstrap_paired_difference(
-                    valid_pairs, estimand=estimand,
-                    confidence_level=plan.get("confidence_level", 0.95),
-                    n_resamples=n_resamples, seed=seed,
-                )
-                uncertainty = {
-                    "method": "cluster_bootstrap",
-                    "confidence_level": estimate["confidence_level"],
-                    "lower": estimate["lower"], "upper": estimate["upper"],
-                }
-                p_value = None
-                effect_estimate = estimate["estimate"]
-            elif method == "paired_permutation":
-                estimate = paired_cluster_sign_flip_test(
-                    valid_pairs, estimand=estimand, seed=seed,
-                )
-                uncertainty = {"method": "none", "confidence_level": None,
-                               "lower": None, "upper": None}
-                p_value = estimate["p_value"]
-                effect_estimate = estimate["estimate"]
-            else:
-                effect_estimate = _point_estimate(_cluster_rows(valid_pairs), estimand)
-                uncertainty = {"method": "none", "confidence_level": None,
-                               "lower": None, "upper": None}
-                p_value = None
-            effect_size = standardized_paired_effect_size(valid_pairs)
+            overall = _comparison_result_for_pairs(
+                paired=paired, pairs=all_pairs, stratum={}, plan=plan,
+                method=method, estimand=estimand, n_resamples=n_resamples,
+                seed=seed, minimum_clusters=2,
+            )
+            results.append(overall)
+            for dimension_index, dimension in enumerate(dimensions):
+                groups = {}
+                for pair in all_pairs:
+                    metadata = pair.get("stratification", {})
+                    value = metadata.get(dimension)
+                    group_key = json.dumps(value, sort_keys=True, ensure_ascii=False)
+                    groups.setdefault(group_key, (value, []))[1].append(pair)
+                for group_index, group_key in enumerate(sorted(groups)):
+                    value, group_pairs = groups[group_key]
+                    result = _comparison_result_for_pairs(
+                        paired=paired, pairs=group_pairs,
+                        stratum={dimension: value}, plan=plan, method=method,
+                        estimand=estimand, n_resamples=n_resamples,
+                        seed=seed + 1 + dimension_index * 10000 + group_index,
+                        minimum_clusters=minimum_clusters,
+                    )
+                    results.append(result)
         except (ValueError, KeyError) as exc:
             errors.append("candidate %s: %s" % (paired.get("candidate_arm_id"), exc))
-            continue
-        results.append({
-            "reference_arm_id": paired.get("reference_arm_id"),
-            "candidate_arm_id": paired.get("candidate_arm_id"),
-            "stratum": {},
-            **paired.get("counts", {}),
-            "effect_estimate": effect_estimate,
-            "uncertainty": uncertainty,
-            "p_value": p_value,
-            "adjusted_p_value": None,
-            "effect_size": effect_size,
-            "status": "computed",
-        })
 
     correction = plan.get("multiple_comparison_policy", {}).get("method", "none")
     p_values = [result["p_value"] for result in results]
