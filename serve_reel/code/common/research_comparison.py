@@ -11,6 +11,16 @@ _VALID_OBSERVATION_STATUSES = {
     "valid", "excluded", "not_evaluated", "inference_failed", "invalid"
 }
 
+_STRATIFICATION_FIELDS = {
+    "joint": ("joint_id",),
+    "view": ("view",),
+    "serve_phase": ("serve_phase",),
+    "video_quality": ("video_quality_tier", "video_quality"),
+    "acquisition_track": ("acquisition_track",),
+    "camera_status": ("camera_status",),
+    "participant_group": ("participant_group",),
+}
+
 
 def _add(errors, condition, message):
     if not condition:
@@ -120,9 +130,28 @@ def _stable_key_order(key):
     return json.dumps(key, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
+def _extract_stratification(record, dimensions):
+    values = {}
+    for dimension in dimensions:
+        fields = _STRATIFICATION_FIELDS.get(dimension)
+        if fields is None:
+            raise ValueError("unsupported stratification dimension: %s" % dimension)
+        present = [field for field in fields if field in record]
+        if len(present) > 1:
+            observed = [record[field] for field in present]
+            if any(value != observed[0] for value in observed[1:]):
+                raise ValueError("conflicting aliases for stratification dimension %s"
+                                 % dimension)
+        value = record[present[0]] if present else None
+        if isinstance(value, (dict, list)):
+            raise ValueError("stratification value %s must be a scalar" % dimension)
+        values[dimension] = value
+    return values
+
+
 def _pair_two_arms(*, reference_arm_id, candidate_arm_id, reference_records,
                    candidate_records, key_fields, matching_strategy,
-                   unmatched_policy):
+                   unmatched_policy, stratification_dimensions=()):
     reference, errors = _index_observations(reference_records, key_fields, reference_arm_id)
     candidate, candidate_errors = _index_observations(
         candidate_records, key_fields, candidate_arm_id
@@ -182,8 +211,19 @@ def _pair_two_arms(*, reference_arm_id, candidate_arm_id, reference_records,
         both_valid = ref_status == "valid" and cand_status == "valid"
         if both_valid:
             counts["valid_pair_count"] += 1
+        try:
+            reference_strata = _extract_stratification(ref_row, stratification_dimensions)
+            candidate_strata = _extract_stratification(cand_row, stratification_dimensions)
+        except ValueError as exc:
+            errors.append("observation %r: %s" % (key, exc))
+            continue
+        if reference_strata != candidate_strata:
+            errors.append("paired observation %r has mismatched stratification metadata"
+                          % (key,))
+            continue
         pairs.append({
             "identity": dict(zip(key_fields, key)),
+            "stratification": reference_strata,
             "reference_value": ref_row.get("value"),
             "candidate_value": cand_row.get("value"),
             "reference_status": ref_status,
@@ -192,6 +232,10 @@ def _pair_two_arms(*, reference_arm_id, candidate_arm_id, reference_records,
                 cand_row["value"] - ref_row["value"] if both_valid else None
             ),
         })
+    if errors:
+        return {"status": "invalid", "errors": errors,
+                "unmatched_reference_count": len(unmatched_reference),
+                "unmatched_candidate_count": len(unmatched_candidate)}
     return {
         "status": "paired" if counts["valid_pair_count"] else "not_estimable",
         "errors": [],
@@ -245,6 +289,9 @@ def pair_comparison_observations(*, comparison, observation_records_by_arm):
             key_fields=key_fields,
             matching_strategy=pairing.get("matching_strategy"),
             unmatched_policy=pairing.get("unmatched_policy"),
+            stratification_dimensions=comparison.get("stratification", {}).get(
+                "dimensions", []
+            ),
         )
         results.append(result)
         if result["status"] == "invalid":
