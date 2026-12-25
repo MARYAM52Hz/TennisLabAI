@@ -13,6 +13,7 @@ CHECK_SEVERITY = {
     "keypoint_mapping_compatibility": "critical",
     "reference_quality": "major",
     "reference_qualification": "critical",
+    "reference_qualification_integrity": "critical",
     "reference_uncertainty": "major",
     "split_integrity": "critical",
     "participant_leakage": "critical",
@@ -239,6 +240,63 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
         elif qualification_status == "not_assessed":
             warnings.append("Human Reference Standard Qualification is missing or incomplete")
     _check(checks, "reference_qualification", qualification_status, qualification_details)
+
+    qualification_integrity_status = "not_applicable"
+    qualification_integrity_details = "Non-human reference modality; human annotation integrity does not apply."
+    if ref_type in {"human_verified_2d", "adjudicated_2d"}:
+        qualification_integrity_status = "not_assessed"
+        qualification_integrity_details = "Human qualification internals have not been supplied."
+        if isinstance(reference_qualification, dict) and qualification_status in {"passed", "warning"}:
+            qstatus = reference_qualification.get("qualification", {}).get("status")
+            annotators = {
+                item.get("annotator_id") for item in reference_qualification.get("annotators", [])
+                if isinstance(item, dict) and _nonempty(item.get("annotator_id"))
+            }
+            annotation_sets = reference_qualification.get("annotation_sets", [])
+            set_annotators = [
+                item.get("annotator_id") for item in annotation_sets if isinstance(item, dict)
+            ]
+            independent_sets_ok = (
+                len(annotation_sets) >= 2
+                and len(set(set_annotators)) >= 2
+                and set(set_annotators).issubset(annotators)
+                and all(item.get("independent") is True
+                        and item.get("blinded_to_other_annotations") is True
+                        for item in annotation_sets)
+            )
+            analysis = reference_qualification.get("agreement_analysis", {})
+            adjudication = reference_qualification.get("adjudication", {})
+            uncertainty = reference_qualification.get("uncertainty_assessment", {})
+            criteria = reference_qualification.get("acceptance_criteria", [])
+            criteria_ok = bool(criteria) and all(
+                item.get("predeclared") is True
+                and item.get("outcome") in {"met", "not_applicable"}
+                for item in criteria
+            )
+            integrity_ok = (
+                independent_sets_ok
+                and reference_qualification.get("sampling", {}).get("double_annotated_count", 0) > 0
+                and analysis.get("status") == "completed"
+                and bool(analysis.get("measures"))
+                and adjudication.get("status") in {"completed", "not_required"}
+                and criteria_ok
+                and uncertainty.get("status") == "assessed"
+            )
+            if not integrity_ok:
+                qualification_integrity_status = "failed"
+                qualification_integrity_details = (
+                    "Qualification must contain at least two distinct, independent and mutually blinded annotators, "
+                    "completed agreement analysis, adjudication disposition, predeclared met criteria and assessed uncertainty."
+                )
+                errors.append("Human Reference Standard Qualification integrity checks failed")
+            elif qstatus == "qualified_with_limitations":
+                qualification_integrity_status = "warning"
+                qualification_integrity_details = "Qualification artifact is structurally complete but explicitly limited."
+            else:
+                qualification_integrity_status = "passed"
+                qualification_integrity_details = "Independent annotation, agreement, adjudication, acceptance criteria and uncertainty evidence are present."
+    _check(checks, "reference_qualification_integrity",
+           qualification_integrity_status, qualification_integrity_details)
 
     uncertainty_ok = _nonempty(reference_standard.get("uncertainty_description"))
     _check(checks, "reference_uncertainty",
