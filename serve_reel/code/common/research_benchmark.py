@@ -307,11 +307,11 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
             for app_field, context_fields in field_map.items():
                 allowed = applicability.get(app_field)
                 actual = next((condition.get(f) for f in context_fields if condition.get(f) is not None), None)
-                if allowed and actual is not None and "all" not in allowed and actual not in allowed:
+                if allowed and "all" not in allowed and actual is not None and actual not in allowed:
                     baseline_ok = False
                     errors.append("Baseline %s is not applicable to Trial %s (%s=%s)" %
                                   (baseline_ref.get("baseline_id"), trial_id, app_field, actual))
-                elif allowed and actual is None:
+                elif allowed and "all" not in allowed and actual is None:
                     baseline_ok = False
                     warnings.append("Trial %s lacks applicability context for %s" % (trial_id, app_field))
             if trial.get("partition_id") != partition_id:
@@ -328,6 +328,10 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
             if result.get("metric_ref") != metric_ref:
                 result_integrity_ok = False
             if result.get("baseline_ref") != baseline_ref:
+                result_integrity_ok = False
+            if result.get("trial_id") not in arm.get("trial_ids", []):
+                result_integrity_ok = False
+            if result.get("run_id") != arm.get("run_id"):
                 result_integrity_ok = False
             if result.get("dataset_snapshot_id") != snapshot_id:
                 result_integrity_ok = False
