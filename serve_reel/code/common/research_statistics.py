@@ -3,6 +3,7 @@
 Only methods implemented here are advertised as executable. The module uses
 participant clusters and never treats frames/keypoints as independent units.
 """
+import json
 import itertools
 import math
 import random
