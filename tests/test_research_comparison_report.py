@@ -85,6 +85,24 @@ class ComparisonReportBuilderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not match"):
             self.build(metric=metric)
 
+    def test_missing_accounting_is_rejected_instead_of_defaulted(self):
+        comparison = copy.deepcopy(self.comparison)
+        del comparison["results"][0]["failed_candidate_count"]
+        with self.assertRaisesRegex(ValueError, "failed_candidate_count"):
+            self.build(comparison=comparison)
+
+    def test_non_finite_effect_is_rejected(self):
+        comparison = copy.deepcopy(self.comparison)
+        comparison["results"][0]["effect_estimate"] = float("nan")
+        with self.assertRaisesRegex(ValueError, "finite number"):
+            self.build(comparison=comparison)
+
+    def test_empty_computed_comparison_is_rejected(self):
+        comparison = copy.deepcopy(self.comparison)
+        comparison["results"] = []
+        with self.assertRaisesRegex(ValueError, "at least one result"):
+            self.build(comparison=comparison)
+
     def test_report_matches_pinned_protocol_schema(self):
         root = os.environ.get("TENNISLABAI_PROTOCOL_ROOT")
         if not root:
