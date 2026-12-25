@@ -18,3 +18,8 @@ The validator in `serve_reel/code/common/research_benchmark.py` builds a version
 Critical failures block benchmark interpretation. Missing critical evidence remains pending/not assessed; it is never promoted to pass. Major/minor warnings yield a qualified result. The validator does not infer that a candidate model is superior, does not assess practical significance, and does not approve dataset release.
 
 The schema is pinned in CI through `TENNISLABAI_PROTOCOL_ROOT`. The current test fixture is synthetic and validates contract behavior only; it is not an empirical benchmark.
+
+
+## Human 2D reference qualification gate
+
+A human-annotated 2D reference must link to a `reference_standard_qualification` artifact whose status is `qualified` or `qualified_with_limitations`. The validator checks exact reference ID/version, source Dataset Snapshot, keypoint schema and supported keypoint scope. Missing or incomplete qualification is `not_assessed` and keeps the benchmark pending; a rejected or mismatched qualification fails the critical gate. A limited qualification is retained as a warning with its limitations. The validator does not recompute inter-annotator agreement from raw annotations and does not independently certify the empirical quality of the reference.
