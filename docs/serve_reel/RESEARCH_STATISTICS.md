@@ -68,3 +68,8 @@ Stratified estimates are exploratory unless the dimensions, minimum cluster coun
 ## Comparison artifact compatibility
 
 The TennisLabAI CI checkout pins the companion Protocol schema revision used by the Comparison and Metric Observation Set contracts. An integration test constructs a Comparison result from paired sample observations and validates the computed artifact against `schema/comparison.schema.json`. This checks structural compatibility only; it does not independently validate statistical assumptions or scientific conclusions.
+
+
+## Report rendering and participant accounting
+
+The Comparison Result now carries the number of independent participant clusters represented in its valid paired observations. This count is distinct from the number of serves, frames or keypoint observations and is included in each report row. The report builder interprets the Metric direction only after normalizing the effect contrast to candidate-minus-reference. A favorable sign is not a superiority claim; adjusted statistical evidence and practical significance are reported separately.
