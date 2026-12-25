@@ -177,3 +177,8 @@ The EM-02 cross-artifact validator for versioned Baselines, Metrics and Trial-sp
 ## Scientific comparison and pairing
 
 The EM-02D comparison layer validates Metric Result ↔ Metric Observation Set provenance and deterministically pairs sample-level observations across Baselines. It preserves unmatched and failed observations and emits paired differences only where both values are valid. See [RESEARCH_COMPARISON.md](docs/serve_reel/RESEARCH_COMPARISON.md). Statistical inference, Parquet loading/checksum verification and scientific approval remain separate stages.
+
+
+## Statistical comparison
+
+The EM-02D-03 statistical layer provides participant-cluster bootstrap confidence intervals, participant-cluster sign-flip permutation tests, paired standardized effect sizes, and Holm / Benjamini-Hochberg adjustment. Its supported result contract is checked against the pinned Protocol Comparison schema in CI. See [RESEARCH_STATISTICS.md](docs/serve_reel/RESEARCH_STATISTICS.md). Other declared statistical methods fail closed until implemented and tested.
