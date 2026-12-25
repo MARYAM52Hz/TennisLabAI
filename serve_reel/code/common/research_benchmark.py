@@ -23,6 +23,8 @@ CHECK_SEVERITY = {
     "sample_adequacy": "critical",
     "clustered_inference": "major",
     "stratification_coverage": "minor",
+    "joint_view_coverage": "major",
+    "robustness_coverage": "minor",
     "failure_accounting": "critical",
     "computation_provenance": "major",
 }
@@ -450,6 +452,31 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
            "Comparison strata should be supported by the exact Metric definition.")
     if not stratification_ok:
         warnings.append("Comparison includes undeclared or unsupported Metric strata")
+
+    pose_keypoint_metric = (
+        metric.get("metric_family") == "spatial_accuracy"
+        and comparison.get("pairing", {}).get("sample_unit") == "keypoint_observation"
+    )
+    joint_view_ok = (
+        not pose_keypoint_metric
+        or {"joint", "view"}.issubset(declared_dimensions)
+    )
+    _check(checks, "joint_view_coverage",
+           "passed" if joint_view_ok else "warning",
+           "Pose keypoint benchmarks should preserve overall, per-joint and per-view estimates.")
+    if not joint_view_ok:
+        warnings.append("Joint/view stratification is incomplete")
+
+    robustness_dimensions = {
+        "video_quality", "blur_level", "occlusion_level",
+        "acquisition_track", "camera_status",
+    }
+    robustness_ok = bool(declared_dimensions & robustness_dimensions)
+    _check(checks, "robustness_coverage",
+           "passed" if robustness_ok else "warning",
+           "Robustness analysis should stratify by recording quality and acquisition conditions.")
+    if not robustness_ok:
+        warnings.append("No declared recording-condition robustness strata")
 
     status = _decision(checks)
     report = {
