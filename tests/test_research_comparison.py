@@ -62,7 +62,6 @@ class ComparisonPairingTests(unittest.TestCase):
         self.assertEqual(len(result["comparisons"]), 2)
         self.assertEqual(result["comparisons"][0]["counts"]["valid_pair_count"], 2)
         self.assertEqual(
-            result["comparisons"][0]["comparisons"] if "comparisons" in result["comparisons"][0] else
             [p["candidate_minus_reference"] for p in result["comparisons"][0]["pairs"]],
             [-1.0, -1.0],
         )
@@ -127,6 +126,22 @@ class ComparisonPairingTests(unittest.TestCase):
         self.assertEqual(result["comparisons"][0]["counts"]["matched_sample_count"], 1)
         self.assertEqual(result["comparisons"][0]["counts"]["unmatched_reference_count"], 1)
 
+    def test_all_failed_pairs_are_not_estimable(self):
+        failed_reference = [row("S-01", "right_elbow", None, "inference_failed")]
+        failed_candidate = [row("S-01", "right_elbow", None, "inference_failed")]
+        config = comparison()
+        config["arms"] = config["arms"][:2]
+        result = pair_comparison_observations(
+            comparison=config,
+            observation_records_by_arm={
+                "base": failed_reference,
+                "candidate-a": failed_candidate,
+            },
+        )
+        self.assertEqual(result["status"], "not_estimable")
+        self.assertEqual(result["comparisons"][0]["status"], "not_estimable")
+        self.assertEqual(result["comparisons"][0]["counts"]["valid_pair_count"], 0)
+
     def test_missing_identity_field_is_rejected(self):
         candidate = [dict(self.candidate_a[0])]
         del candidate[0]["joint_id"]
@@ -183,3 +198,56 @@ class MetricObservationSetLinkTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class ComparisonObservationBundleTests(unittest.TestCase):
+    def test_comparison_arm_links_result_and_observation_manifest(self):
+        from serve_reel.code.common.research_comparison import (
+            validate_comparison_observation_bundle,
+        )
+        result = {
+            "artifact_type": "metric_result", "result_id": "MR-1",
+            "observation_set_ref": {
+                "artifact_id": "OBS-1", "artifact_type": "metric_observation_set",
+                "version": "1.0.0"
+            },
+            "metric_ref": {"metric_id": "M-1", "version": "1.0.0"},
+            "baseline_ref": {"baseline_id": "B-1", "version": "1.0.0"},
+            "experiment_id": "E-1", "run_id": "R-1", "trial_id": "T-1",
+            "dataset_snapshot_id": "D-1", "split_manifest_id": "S-1",
+            "evaluated_sample_set": {
+                "sample_unit": "keypoint_observation", "sample_count": 1,
+                "sample_set_digest": "a" * 64
+            },
+            "reference": {"type": "human_verified_2d", "version": "REF-1",
+                          "artifact_id": None},
+        }
+        observation_set = {
+            "artifact_type": "metric_observation_set", "schema_version": "1.0.0",
+            "observation_set_id": "OBS-1",
+            "metric_ref": {"metric_id": "M-1", "version": "1.0.0"},
+            "baseline_ref": {"baseline_id": "B-1", "version": "1.0.0"},
+            "experiment_id": "E-1", "run_id": "R-1", "trial_id": "T-1",
+            "dataset_snapshot_id": "D-1", "split_manifest_id": "S-1",
+            "sample_unit": "keypoint_observation", "observation_count": 1,
+            "sample_set_digest": "a" * 64,
+            "reference": {"type": "human_verified_2d", "version": "REF-1",
+                          "artifact_id": None},
+        }
+        plan = {
+            "artifact_type": "comparison",
+            "metric_ref": {"metric_id": "M-1", "version": "1.0.0"},
+            "evaluation_context": {
+                "dataset_snapshot_id": "D-1", "split_manifest_ids": ["S-1"]
+            },
+            "arms": [{
+                "arm_id": "A-1", "baseline_ref": {"baseline_id": "B-1", "version": "1.0.0"},
+                "run_id": "R-1", "trial_ids": ["T-1"],
+                "metric_result_ids": ["MR-1"], "observation_set_ids": ["OBS-1"]
+            }]
+        }
+        self.assertEqual(validate_comparison_observation_bundle(
+            comparison=plan, metric_results_by_id={"MR-1": result},
+            observation_sets_by_id={"OBS-1": observation_set}
+        ), [])
