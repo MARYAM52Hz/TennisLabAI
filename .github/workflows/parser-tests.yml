@@ -18,14 +18,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: MARYAM52Hz/TennisLabAI-Annotation-Protocol
-          ref: 355c42d5e28462f37e3fa0f4dee0fdc803750aa0
+          ref: e3e6570ef8b301a1e36b75cdfd89a27695d3739c
           path: protocol-schema
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - name: Install parser test dependencies
         run: python -m pip install --upgrade pip numpy jsonschema
-      - name: Run parser, canonical integration and research assessment tests
+      - name: Run parser, canonical integration and research qualification tests
         env:
           TENNISLABAI_PROTOCOL_SCHEMA: protocol-schema/schema/canonical_research_record.schema.json
           TENNISLABAI_RESEARCH_ASSESSMENT_SCHEMA: protocol-schema/schema/research_assessment.schema.json
