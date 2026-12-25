@@ -197,3 +197,8 @@ The cross-artifact validator in [RESEARCH_BENCHMARK_VALIDATION.md](./docs/serve_
 ## Pose benchmark design
 
 The proposed [Pose Benchmark Design](./docs/serve_reel/POSE_BENCHMARK_DESIGN.md) specifies leakage-safe model-level versus joint-level evaluation, validation-only selector tuning, reference requirements, participant-cluster inference and recording-condition robustness. It is a protocol proposal, not evidence of an executed or validated experiment.
+
+
+## Human reference qualification
+
+For human 2D reference data, benchmark validation now requires a linked, versioned Reference Standard Qualification artifact. The exact reference ID/version, source Dataset Snapshot, keypoint schema and qualified scope must match. Missing qualification evidence leaves the benchmark pending; an explicitly unqualified or mismatched reference blocks interpretation. `qualified_with_limitations` remains visible as a benchmark limitation. This gate does not independently prove annotation quality; it verifies the declared qualification record and its linkage.
