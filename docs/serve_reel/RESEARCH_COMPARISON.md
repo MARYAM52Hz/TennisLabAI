@@ -24,3 +24,10 @@ The current engine emits matched identities, candidate-minus-reference differenc
 `validate_metric_observation_set_link` verifies that a Metric Result and its Observation Set manifest agree on exact artifact reference, Baseline, Metric, Experiment, Run, Trial, Snapshot, Split, sample unit/count/digest and reference standard.
 
 The current functions validate supplied Python objects. Reading Parquet, checking payload checksums, recomputing canonical sample-set digests and database registration remain separate integration tasks.
+
+
+## Additional cross-artifact validation
+
+`validate_comparison_observation_bundle(...)` checks that every Comparison arm's Metric Result IDs map one-to-one to the declared Observation Set IDs and that the linked artifacts agree on Metric, Baseline, Run, Trial, Snapshot, Split, sample count/digest and reference standard. It also checks the arm's Trial, Run and Baseline pins against each Metric Result.
+
+A successful pairing result means identities were paired under the declared policy; it is not evidence that the metric, reference annotations or model outputs are scientifically valid.
