@@ -36,3 +36,8 @@ A successful pairing result means identities were paired under the declared poli
 ## Comparison Report Builder (EM-02D-04)
 
 `build_comparison_report(...)` creates a versioned report from a computed Comparison and its exact Metric definition. It normalizes stored effect contrasts to candidate-minus-reference before interpreting direction, carries uncertainty and all sample/failure accounting into the report, and preserves overall and stratified rows. It reports adjusted statistical evidence separately from metric-direction reading. Practical significance remains `not_assessed` unless a separately prespecified threshold assessment is supplied. The builder always sets `scientific_approval=not_approved`; human review and release approval are separate.
+
+
+## Scientific benchmark validation (EM-02D-05)
+
+TennisLabAI's `research_benchmark.py` checks the scientific suitability of a comparison across its exact Metric, Baselines, Metric Results, Trials, Dataset Snapshot, Split Manifests and reference-standard manifest. It verifies reference type/scope and coordinate space, 2D keypoint mapping, participant leakage, Trial-specific baseline applicability, exact artifact linkage, sample accounting, uncertainty documentation and stratification coverage. Critical failures block interpretation; sparse strata and missing evidence remain explicit limitations. This is benchmark-readiness validation, not a model-superiority decision or release approval.
