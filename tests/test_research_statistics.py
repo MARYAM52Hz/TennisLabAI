@@ -106,7 +106,7 @@ class MultipleComparisonTests(unittest.TestCase):
 
     def test_none_values_are_preserved(self):
         self.assertEqual(adjust_p_values([0.01, None, 0.03], "holm"),
-                         [0.03, None, 0.03])
+                         [0.02, None, 0.03])
 
 
 class ComparisonStatisticsIntegrationTests(unittest.TestCase):
