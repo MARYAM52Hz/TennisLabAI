@@ -18,6 +18,8 @@ CHECK_SEVERITY = {
     "test_partition_integrity": "critical",
     "baseline_applicability": "major",
     "metric_validity": "critical",
+    "metric_result_integrity": "critical",
+    "dataset_snapshot_integrity": "critical",
     "sample_adequacy": "major",
     "clustered_inference": "major",
     "stratification_coverage": "minor",
@@ -186,7 +188,7 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
         and dataset_snapshot.get("artifact_type") == "dataset_snapshot"
         and dataset_snapshot.get("dataset_snapshot_id") == snapshot_id
     )
-    _check(checks, "split_integrity", "passed" if snapshot_ok else "failed",
+    _check(checks, "dataset_snapshot_integrity", "passed" if snapshot_ok else "failed",
            "Dataset Snapshot must exactly match Comparison evaluation context.")
     if not snapshot_ok:
         errors.append("Dataset Snapshot mismatch")
