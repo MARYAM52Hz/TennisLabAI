@@ -73,9 +73,9 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
                               metric_results_by_id, dataset_snapshot,
                               split_manifests_by_id, trials_by_id,
                               reference_standard, sample_design,
-                              validation_id, created_at, reference_qualification=None,
-                              validator_repository, validator_commit,
-                              validator_version="0.1.0", limitations=None):
+                              validation_id, created_at, validator_repository,
+                              validator_commit, validator_version="0.1.0",
+                              limitations=None, reference_qualification=None):
     """Build a Benchmark Validation record and fail closed on critical gaps.
 
     Mapping keys are exact '<artifact_id>@<version>' for baselines. Metric
@@ -199,6 +199,7 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
                 reference_qualification.get("artifact_type") == "reference_standard_qualification"
                 and qref.get("artifact_id") == reference_qualification.get("qualification_id")
                 and qref.get("version") == qstandard.get("version")
+                and reference_standard.get("qualification_status") == qstatus
                 and qstandard.get("reference_id") == ref_id
                 and qstandard.get("version") == ref_version
             )
