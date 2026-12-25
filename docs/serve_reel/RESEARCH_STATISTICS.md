@@ -40,3 +40,8 @@ Holm family-wise error control and Benjamini-Hochberg false-discovery-rate adjus
 - The direction of a favorable result must be interpreted using the referenced Metric's direction. Effect estimates retain the declared candidate/reference contrast.
 - The current implementation does not provide stratified statistical inference, mixed-effects models, equivalence/non-inferiority tests, power analysis, or automatic assumption diagnostics.
 - The bootstrap and permutation methods are computational procedures, not scientific approval. Reference validity, sampling design, participant independence and prespecified analysis remain subject to scientific review.
+
+
+## Comparison artifact compatibility
+
+The TennisLabAI CI checkout pins the companion Protocol schema revision used by the Comparison and Metric Observation Set contracts. An integration test constructs a Comparison result from paired sample observations and validates the computed artifact against `schema/comparison.schema.json`. This checks structural compatibility only; it does not independently validate statistical assumptions or scientific conclusions.
