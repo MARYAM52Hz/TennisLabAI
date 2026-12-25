@@ -172,3 +172,8 @@ The research experiment layer records versioned experiment protocols, immutable 
 ## Baseline and Metric Registry
 
 The EM-02 cross-artifact validator for versioned Baselines, Metrics and Trial-specific Metric Results is documented in [docs/serve_reel/RESEARCH_METRICS.md](docs/serve_reel/RESEARCH_METRICS.md). It validates provenance and scientific preconditions; it does not calculate metrics or grant scientific approval.
+
+
+## Scientific comparison and pairing
+
+The EM-02D comparison layer validates Metric Result ↔ Metric Observation Set provenance and deterministically pairs sample-level observations across Baselines. It preserves unmatched and failed observations and emits paired differences only where both values are valid. See [RESEARCH_COMPARISON.md](docs/serve_reel/RESEARCH_COMPARISON.md). Statistical inference, Parquet loading/checksum verification and scientific approval remain separate stages.
