@@ -144,6 +144,20 @@ class ComparisonStatisticsIntegrationTests(unittest.TestCase):
         self.assertEqual(result["results"][0]["effect_estimate"], 2.5)
         self.assertEqual(result["results"][0]["uncertainty"]["method"], "cluster_bootstrap")
 
+    def test_fails_closed_for_unsupported_effect_definition(self):
+        result = compute_comparison_statistics(
+            comparison={"analysis_plan": {
+                "estimand": "typical_participant",
+                "statistical_method": "descriptive_only",
+                "resampling_unit": "participant",
+                "effect_definition": "ratio_candidate_to_reference",
+            }},
+            pairing_result={"status": "paired", "comparisons": []},
+        )
+        self.assertEqual(result["status"], "invalid")
+        self.assertTrue(any("effect definition is not implemented" in error
+                            for error in result["errors"]))
+
     def test_fails_closed_for_unsupported_statistical_method(self):
         result = compute_comparison_statistics(
             comparison={"analysis_plan": {
