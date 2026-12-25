@@ -268,19 +268,32 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
             adjudication = reference_qualification.get("adjudication", {})
             uncertainty = reference_qualification.get("uncertainty_assessment", {})
             criteria = reference_qualification.get("acceptance_criteria", [])
+            limited = qstatus == "qualified_with_limitations"
+            allowed_outcomes = (
+                {"met", "not_applicable", "not_met", "not_assessed"}
+                if limited else {"met", "not_applicable"}
+            )
             criteria_ok = bool(criteria) and all(
                 item.get("predeclared") is True
-                and item.get("outcome") in {"met", "not_applicable"}
+                and item.get("outcome") in allowed_outcomes
                 for item in criteria
+            )
+            analysis_ok = (
+                analysis.get("status") in {"completed", "partial"} and bool(analysis.get("measures"))
+                if limited else analysis.get("status") == "completed" and bool(analysis.get("measures"))
+            )
+            adjudication_ok = (
+                adjudication.get("status") in {"completed", "partial", "not_required"}
+                if limited else adjudication.get("status") in {"completed", "not_required"}
+            )
+            uncertainty_ok = (
+                uncertainty.get("status") in {"assessed", "partially_assessed"}
+                if limited else uncertainty.get("status") == "assessed"
             )
             integrity_ok = (
                 independent_sets_ok
                 and reference_qualification.get("sampling", {}).get("double_annotated_count", 0) > 0
-                and analysis.get("status") == "completed"
-                and bool(analysis.get("measures"))
-                and adjudication.get("status") in {"completed", "not_required"}
-                and criteria_ok
-                and uncertainty.get("status") == "assessed"
+                and analysis_ok and adjudication_ok and criteria_ok and uncertainty_ok
             )
             if not integrity_ok:
                 qualification_integrity_status = "failed"
