@@ -194,6 +194,22 @@ class ResearchBenchmarkTests(unittest.TestCase):
                             for e in result["errors"]))
         self.assertEqual(result["report"]["decision"]["status"], "failed")
 
+    def test_pose_benchmark_warns_when_joint_or_view_stratification_is_missing(self):
+        self.comparison["stratification"]["dimensions"].remove("joint")
+        result = self.validate()
+        check = next(c for c in result["report"]["checks"]
+                     if c["check_id"] == "joint_view_coverage")
+        self.assertEqual(check["status"], "warning")
+        self.assertEqual(result["report"]["decision"]["status"], "passed_with_limitations")
+
+    def test_benchmark_warns_when_recording_condition_robustness_is_absent(self):
+        self.comparison["stratification"]["dimensions"] = ["joint", "view"]
+        result = self.validate()
+        check = next(c for c in result["report"]["checks"]
+                     if c["check_id"] == "robustness_coverage")
+        self.assertEqual(check["status"], "warning")
+        self.assertEqual(result["report"]["decision"]["status"], "passed_with_limitations")
+
 
 if __name__ == "__main__":
     unittest.main()
