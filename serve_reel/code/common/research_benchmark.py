@@ -1,0 +1,447 @@
+"""Scientific benchmark readiness checks across pinned research artifacts.
+
+This module evaluates whether a comparison is interpretable under its declared
+reference, metric, baselines, trials, dataset snapshot and split manifests.
+It does not rank models or grant scientific/release approval.
+"""
+
+
+CHECK_SEVERITY = {
+    "reference_type_compatibility": "critical",
+    "reference_scope_compatibility": "critical",
+    "coordinate_space_compatibility": "critical",
+    "keypoint_mapping_compatibility": "major",
+    "reference_quality": "major",
+    "reference_uncertainty": "major",
+    "split_integrity": "critical",
+    "participant_leakage": "critical",
+    "test_partition_integrity": "critical",
+    "baseline_applicability": "major",
+    "metric_validity": "critical",
+    "sample_adequacy": "major",
+    "clustered_inference": "major",
+    "stratification_coverage": "minor",
+    "failure_accounting": "major",
+    "computation_provenance": "major",
+}
+
+
+def _ref_key(ref, id_field):
+    if not isinstance(ref, dict):
+        return None
+    return (ref.get(id_field), ref.get("version"))
+
+
+def _check(checks, check_id, status, details=None):
+    checks.append({
+        "check_id": check_id,
+        "status": status,
+        "severity": CHECK_SEVERITY[check_id],
+        "evidence_refs": [],
+        "details": details,
+    })
+
+
+def _decision(checks):
+    critical_failed = any(c["severity"] == "critical" and c["status"] == "failed"
+                          for c in checks)
+    critical_unassessed = any(
+        c["severity"] == "critical" and c["status"] == "not_assessed"
+        for c in checks
+    )
+    if critical_failed:
+        return "failed"
+    if critical_unassessed:
+        return "pending"
+    if any(c["status"] in {"warning", "not_assessed"} for c in checks):
+        return "passed_with_limitations"
+    return "passed"
+
+
+def _nonempty(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
+                              metric_results_by_id, dataset_snapshot,
+                              split_manifests_by_id, trials_by_id,
+                              reference_standard, sample_design,
+                              validation_id, created_at,
+                              validator_repository, validator_commit,
+                              validator_version="0.1.0", limitations=None):
+    """Build a Benchmark Validation record and fail closed on critical gaps.
+
+    Mapping keys are exact '<artifact_id>@<version>' for baselines. Metric
+    Results, Trials and Split Manifests are keyed by their artifact IDs.
+    """
+    if not isinstance(comparison, dict) or comparison.get("artifact_type") != "comparison":
+        raise ValueError("comparison must be a Comparison artifact")
+    if not isinstance(metric, dict) or metric.get("artifact_type") != "metric":
+        raise ValueError("metric must be a Metric artifact")
+    if not isinstance(reference_standard, dict):
+        raise ValueError("reference_standard manifest is required")
+    if not isinstance(sample_design, dict):
+        raise ValueError("sample_design must be an explicit object")
+    for value, name in ((validation_id, "validation_id"),
+                        (created_at, "created_at"),
+                        (validator_repository, "validator_repository"),
+                        (validator_commit, "validator_commit"),
+                        (validator_version, "validator_version")):
+        if not _nonempty(value):
+            raise ValueError("%s must be non-empty" % name)
+
+    checks = []
+    errors = []
+    warnings = []
+    metric_ref = comparison.get("metric_ref", {})
+    metric_matches = metric_ref == {
+        "metric_id": metric.get("metric_id"), "version": metric.get("version")
+    }
+    _check(checks, "metric_validity", "passed" if metric_matches else "failed",
+           "Comparison and supplied Metric must pin the exact same ID and version.")
+    if not metric_matches:
+        errors.append("Comparison Metric reference mismatch")
+
+    ref_type = reference_standard.get("type")
+    ref_version = reference_standard.get("version")
+    ref_id = reference_standard.get("reference_id")
+    metric_ref_policy = metric.get("reference_standard", {})
+    accepted = metric_ref_policy.get("accepted_types", [])
+    ref_compatible = (
+        ref_type in accepted if metric_ref_policy.get("required", True)
+        else (ref_type in accepted or ref_type == "none")
+    )
+    _check(checks, "reference_type_compatibility",
+           "passed" if ref_compatible else "failed",
+           "Reference type must be accepted by the exact Metric version.")
+    if not ref_compatible:
+        errors.append("Reference type is not accepted by Metric")
+
+    expected_space = metric.get("input_requirements", {}).get("coordinate_space")
+    actual_space = reference_standard.get("coordinate_space")
+    space_compatible = expected_space == actual_space
+    _check(checks, "coordinate_space_compatibility",
+           "passed" if space_compatible else "failed",
+           "Metric requires %r; reference declares %r." % (expected_space, actual_space))
+    if not space_compatible:
+        errors.append("Reference coordinate space is incompatible with Metric")
+
+    supported = set(reference_standard.get("supported_quantities") or [])
+    metric_quantity = metric.get("metric_id")
+    metric_algorithm = metric.get("definition", {}).get("algorithm")
+    scope_ok = bool({metric_quantity, metric_algorithm} & supported)
+    if ref_type in {"human_verified_2d", "adjudicated_2d"}:
+        scope_ok = scope_ok or "keypoint_2d_localization" in supported
+        if expected_space != "original_image_pixels":
+            scope_ok = False
+    elif ref_type in {"motion_capture_3d", "validated_3d_reference"}:
+        scope_ok = scope_ok and actual_space == "world_3d"
+    elif ref_type == "synchronized_imu_for_defined_quantity":
+        scope_ok = (
+            scope_ok and actual_space == "sensor_frame"
+            and reference_standard.get("calibration_status") == "passed"
+            and reference_standard.get("synchronization_status") == "passed"
+            and _nonempty(reference_standard.get("sensor_placement"))
+        )
+    _check(checks, "reference_scope_compatibility",
+           "passed" if scope_ok else "failed",
+           "Reference must explicitly support the quantity and scope evaluated by the Metric.")
+    if not scope_ok:
+        errors.append("Reference does not support the Metric quantity or scope")
+
+    if ref_type in {"human_verified_2d", "adjudicated_2d"}:
+        quality_ok = (
+            reference_standard.get("adjudication_status") in
+            {"single_reviewed", "double_reviewed", "adjudicated"}
+            and isinstance(reference_standard.get("annotator_count"), int)
+            and reference_standard.get("annotator_count", 0) >= 1
+            and _nonempty(reference_standard.get("keypoint_schema_id"))
+        )
+    elif ref_type in {"motion_capture_3d", "validated_3d_reference"}:
+        quality_ok = reference_standard.get("calibration_status") == "passed"
+    elif ref_type == "synchronized_imu_for_defined_quantity":
+        quality_ok = (
+            reference_standard.get("calibration_status") == "passed"
+            and reference_standard.get("synchronization_status") == "passed"
+            and _nonempty(reference_standard.get("sensor_placement"))
+        )
+    else:
+        quality_ok = ref_type != "none" and bool(reference_standard.get("limitations") is not None)
+    _check(checks, "reference_quality",
+           "passed" if quality_ok else "not_assessed",
+           "Reference review/adjudication or measurement calibration evidence is required.")
+    if not quality_ok:
+        warnings.append("Reference quality evidence is incomplete")
+
+    uncertainty_ok = _nonempty(reference_standard.get("uncertainty_description"))
+    _check(checks, "reference_uncertainty",
+           "passed" if uncertainty_ok else "warning",
+           "Reference uncertainty or its assessment status should be documented.")
+    if not uncertainty_ok:
+        warnings.append("Reference uncertainty is not described")
+
+    snapshot_id = comparison.get("evaluation_context", {}).get("dataset_snapshot_id")
+    snapshot_ok = (
+        isinstance(dataset_snapshot, dict)
+        and dataset_snapshot.get("artifact_type") == "dataset_snapshot"
+        and dataset_snapshot.get("dataset_snapshot_id") == snapshot_id
+    )
+    _check(checks, "split_integrity", "passed" if snapshot_ok else "failed",
+           "Dataset Snapshot must exactly match Comparison evaluation context.")
+    if not snapshot_ok:
+        errors.append("Dataset Snapshot mismatch")
+
+    records = {
+        record.get("record_id"): record
+        for record in (dataset_snapshot or {}).get("records", [])
+        if isinstance(record, dict)
+    }
+    partition_id = comparison.get("evaluation_context", {}).get("partition_id")
+    split_ids = comparison.get("evaluation_context", {}).get("split_manifest_ids", [])
+    split_ok = bool(split_ids)
+    leakage_ok = True
+    partition_ok = True
+    for split_id in split_ids:
+        split = (split_manifests_by_id or {}).get(split_id)
+        if not isinstance(split, dict):
+            split_ok = False
+            leakage_ok = False
+            partition_ok = False
+            errors.append("Missing Split Manifest: %s" % split_id)
+            continue
+        if (split.get("split_manifest_id") != split_id
+                or split.get("dataset_snapshot_id") != snapshot_id):
+            split_ok = False
+            errors.append("Split Manifest context mismatch: %s" % split_id)
+        leakage = split.get("leakage_checks", {})
+        if leakage.get("validation_status") != "passed":
+            leakage_ok = False
+        partitions = split.get("partitions", [])
+        selected = next((p for p in partitions
+                         if p.get("partition_id") == partition_id), None)
+        if selected is None:
+            partition_ok = False
+        else:
+            if any(record_id not in records for record_id in selected.get("record_ids", [])):
+                partition_ok = False
+        seen = set()
+        for part in partitions:
+            ids = set(part.get("record_ids", []))
+            if seen & ids:
+                partition_ok = False
+            seen |= ids
+    _check(checks, "split_integrity", "passed" if split_ok else "failed",
+           "All declared Split Manifests must bind to the exact Dataset Snapshot.")
+    _check(checks, "participant_leakage",
+           "passed" if leakage_ok else "failed",
+           "Every Split Manifest leakage check must be passed.")
+    _check(checks, "test_partition_integrity",
+           "passed" if partition_ok else "failed",
+           "The selected partition must exist, contain snapshot records and have no cross-partition record duplication.")
+    if not split_ok or not leakage_ok or not partition_ok:
+        errors.append("Split integrity or leakage validation failed")
+
+    participant_ids_by_partition = {}
+    for split_id in split_ids:
+        split = (split_manifests_by_id or {}).get(split_id, {})
+        for part in split.get("partitions", []):
+            ids = participant_ids_by_partition.setdefault(part.get("partition_id"), set())
+            for record_id in part.get("record_ids", []):
+                group_keys = records.get(record_id, {}).get("group_keys", {})
+                participant = group_keys.get("participant_id")
+                if participant is not None:
+                    ids.add(participant)
+    train_test_overlap = len(
+        participant_ids_by_partition.get("train", set())
+        & participant_ids_by_partition.get("test", set())
+    )
+    declared_overlap = sample_design.get("train_test_overlap_count")
+    declared_disjoint = sample_design.get("participant_disjoint")
+    if declared_overlap != train_test_overlap:
+        errors.append("Declared train/test participant overlap count does not match Snapshot/Split")
+    participant_disjoint_ok = (
+        train_test_overlap == 0 and declared_overlap == 0
+        and declared_disjoint is True
+        and all("participant_id" in (split_manifests_by_id or {}).get(sid, {}).get("grouping_keys", [])
+                for sid in split_ids)
+    )
+    _check(checks, "participant_leakage",
+           "passed" if participant_disjoint_ok else "failed",
+           "Participant-disjoint generalization requires participant_id grouping and zero observed train/test overlap.")
+    if not participant_disjoint_ok:
+        errors.append("Participant leakage or participant-disjoint declaration failed")
+
+    baseline_ok = True
+    keypoint_mapping_ok = True
+    result_integrity_ok = True
+    failure_accounting_ok = True
+    provenance_ok = True
+    result_ids_seen = set()
+    for arm in comparison.get("arms", []):
+        baseline_ref = arm.get("baseline_ref", {})
+        baseline = (baselines_by_ref or {}).get(
+            "%s@%s" % (baseline_ref.get("baseline_id"), baseline_ref.get("version"))
+        )
+        if not isinstance(baseline, dict):
+            baseline_ok = False
+            errors.append("Missing exact Baseline for arm %s" % arm.get("arm_id"))
+            continue
+        baseline_keypoint = baseline.get("output_contract", {}).get("keypoint_schema_id")
+        reference_keypoint = reference_standard.get("keypoint_schema_id")
+        if reference_keypoint and baseline_keypoint and reference_keypoint != baseline_keypoint:
+            keypoint_mapping_ok = False
+        applicability = baseline.get("applicability", {})
+        for trial_id in arm.get("trial_ids", []):
+            trial = (trials_by_id or {}).get(trial_id)
+            if not isinstance(trial, dict):
+                baseline_ok = False
+                errors.append("Missing Trial %s" % trial_id)
+                continue
+            condition = trial.get("condition", {})
+            field_map = {
+                "views": ("view",),
+                "serve_phases": ("serve_phase", "phase"),
+                "acquisition_tracks": ("acquisition_track",),
+                "camera_statuses": ("camera_status",),
+            }
+            for app_field, context_fields in field_map.items():
+                allowed = applicability.get(app_field)
+                actual = next((condition.get(f) for f in context_fields if condition.get(f) is not None), None)
+                if allowed and actual is not None and "all" not in allowed and actual not in allowed:
+                    baseline_ok = False
+                    errors.append("Baseline %s is not applicable to Trial %s (%s=%s)" %
+                                  (baseline_ref.get("baseline_id"), trial_id, app_field, actual))
+                elif allowed and actual is None:
+                    baseline_ok = False
+                    warnings.append("Trial %s lacks applicability context for %s" % (trial_id, app_field))
+            if trial.get("partition_id") != partition_id:
+                result_integrity_ok = False
+            if trial.get("split_manifest_id") not in split_ids:
+                result_integrity_ok = False
+        for result_id in arm.get("metric_result_ids", []):
+            result_ids_seen.add(result_id)
+            result = (metric_results_by_id or {}).get(result_id)
+            if not isinstance(result, dict):
+                result_integrity_ok = False
+                errors.append("Missing Metric Result %s" % result_id)
+                continue
+            if result.get("metric_ref") != metric_ref:
+                result_integrity_ok = False
+            if result.get("baseline_ref") != baseline_ref:
+                result_integrity_ok = False
+            if result.get("dataset_snapshot_id") != snapshot_id:
+                result_integrity_ok = False
+            if result.get("split_manifest_id") not in split_ids:
+                result_integrity_ok = False
+            if result.get("reference", {}).get("type") != ref_type:
+                result_integrity_ok = False
+            if result.get("reference", {}).get("version") != ref_version:
+                result_integrity_ok = False
+            if result.get("result", {}).get("unit") != metric.get("unit"):
+                result_integrity_ok = False
+            sample_count = result.get("evaluated_sample_set", {}).get("sample_count")
+            outcome = result.get("result", {})
+            counts = [outcome.get("valid_count"), outcome.get("excluded_count"),
+                      outcome.get("not_evaluated_count")]
+            if (not isinstance(sample_count, int) or any(
+                    not isinstance(value, int) or value < 0 for value in counts)
+                    or sum(counts) != sample_count):
+                failure_accounting_ok = False
+            if result.get("status") != "computed":
+                result_integrity_ok = False
+            computation = result.get("computation", {})
+            if not _nonempty(computation.get("code_repository")) or not _nonempty(computation.get("code_commit")):
+                provenance_ok = False
+    _check(checks, "baseline_applicability", "passed" if baseline_ok else "failed",
+           "Every arm Baseline must support each referenced Trial condition.")
+    _check(checks, "keypoint_mapping_compatibility",
+           "passed" if keypoint_mapping_ok else "failed",
+           "Reference and Baseline output keypoint schema IDs must match.")
+    _check(checks, "metric_validity", "passed" if result_integrity_ok else "failed",
+           "Metric Results must pin the Comparison Metric, Baseline, Snapshot, Split and reference.")
+    _check(checks, "failure_accounting", "passed" if failure_accounting_ok else "failed",
+           "valid + excluded + not-evaluated counts must equal the evaluated sample count.")
+    _check(checks, "computation_provenance", "passed" if provenance_ok else "not_assessed",
+           "Each computed Metric Result must pin its computation repository and commit.")
+    if not baseline_ok:
+        errors.append("Baseline applicability or Trial linkage failed")
+    if not keypoint_mapping_ok:
+        errors.append("Keypoint schema mismatch")
+    if not result_integrity_ok:
+        errors.append("Metric Result linkage or computed status invalid")
+    if not failure_accounting_ok:
+        errors.append("Metric Result sample accounting mismatch")
+    if not provenance_ok:
+        warnings.append("Metric Result computation provenance incomplete")
+
+    minimum = sample_design.get("minimum_participants_per_stratum")
+    strata = sample_design.get("strata", [])
+    sparse = [s for s in strata if s.get("status") == "sparse" or (
+        isinstance(minimum, int) and s.get("participant_count", 0) < minimum
+    )]
+    _check(checks, "sample_adequacy",
+           "warning" if sparse else "passed",
+           "Sparse strata remain visible and cannot support confirmatory subgroup claims.")
+    if sparse:
+        warnings.append("One or more strata are below the declared participant minimum")
+
+    independent_unit = comparison.get("analysis_plan", {}).get("resampling_unit")
+    clustered_ok = (
+        independent_unit == "participant"
+        and sample_design.get("independent_unit") == "participant"
+    )
+    _check(checks, "clustered_inference",
+           "passed" if clustered_ok else "warning",
+           "Participant-clustered inference is expected for claims over unseen players.")
+    if not clustered_ok:
+        warnings.append("Inference is not participant-clustered")
+
+    declared_dimensions = set(comparison.get("stratification", {}).get("dimensions", []))
+    metric_dimensions = set(metric.get("stratification_dimensions", []))
+    stratification_ok = declared_dimensions.issubset(metric_dimensions) if metric_dimensions else False
+    _check(checks, "stratification_coverage",
+           "passed" if stratification_ok else "warning",
+           "Comparison strata should be supported by the exact Metric definition.")
+    if not stratification_ok:
+        warnings.append("Comparison includes undeclared or unsupported Metric strata")
+
+    status = _decision(checks)
+    report = {
+        "artifact_type": "benchmark_validation",
+        "schema_version": "1.0.0",
+        "validation_id": validation_id,
+        "created_at": created_at,
+        "validator": {
+            "repository": validator_repository,
+            "commit": validator_commit,
+            "version": validator_version,
+        },
+        "target": {
+            "comparison_ref": {
+                "artifact_id": comparison.get("comparison_id"),
+                "version": comparison.get("schema_version"),
+            },
+            "metric_ref": {
+                "artifact_id": metric.get("metric_id"),
+                "version": metric.get("version"),
+            },
+            "dataset_snapshot_id": snapshot_id,
+            "partition_id": partition_id,
+            "split_manifest_ids": list(split_ids),
+        },
+        "reference_standard": dict(reference_standard),
+        "sample_design": dict(sample_design),
+        "checks": checks,
+        "decision": {
+            "status": status,
+            "criteria": [
+                "Critical failed checks block benchmark interpretation.",
+                "Missing critical evidence is never treated as a pass.",
+                "Passing this gate does not establish model superiority or release approval.",
+            ],
+            "reviewer_id": None,
+            "reviewed_at": None,
+        },
+        "limitations": list(limitations or []) + errors + warnings,
+    }
+    return {"report": report, "errors": errors, "warnings": warnings}
