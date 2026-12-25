@@ -192,3 +192,8 @@ The reproducible report builder is implemented in `serve_reel/code/common/resear
 ## Scientific Benchmark Validation
 
 The cross-artifact validator in [RESEARCH_BENCHMARK_VALIDATION.md](./docs/serve_reel/RESEARCH_BENCHMARK_VALIDATION.md) checks reference scope, coordinate compatibility, split/leakage integrity, baseline applicability, Metric Result provenance and sample accounting. It builds a versioned validation record against the Protocol schema; it does not rank models or approve scientific superiority.
+
+
+## Pose benchmark design
+
+The proposed [Pose Benchmark Design](./docs/serve_reel/POSE_BENCHMARK_DESIGN.md) specifies leakage-safe model-level versus joint-level evaluation, validation-only selector tuning, reference requirements, participant-cluster inference and recording-condition robustness. It is a protocol proposal, not evidence of an executed or validated experiment.
