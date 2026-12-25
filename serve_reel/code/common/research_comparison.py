@@ -16,6 +16,8 @@ _STRATIFICATION_FIELDS = {
     "view": ("view",),
     "serve_phase": ("serve_phase",),
     "video_quality": ("video_quality_tier", "video_quality"),
+    "blur_level": ("blur_level",),
+    "occlusion_level": ("occlusion_level",),
     "acquisition_track": ("acquisition_track",),
     "camera_status": ("camera_status",),
     "participant_group": ("participant_group",),
