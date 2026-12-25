@@ -1,5 +1,11 @@
 """Tests for participant-clustered comparison statistics."""
 import unittest
+import copy
+import json
+import os
+import pathlib
+
+from jsonschema import Draft202012Validator
 
 from serve_reel.code.common.research_statistics import (
     adjust_p_values,
@@ -173,3 +179,65 @@ class ComparisonStatisticsIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+@unittest.skipUnless(os.environ.get("TENNISLABAI_PROTOCOL_ROOT"),
+                     "Protocol checkout is required for cross-repository schema validation")
+class ComparisonResultSchemaIntegrationTests(unittest.TestCase):
+    def test_computed_statistics_match_protocol_comparison_schema(self):
+        from serve_reel.code.common.research_comparison import pair_comparison_observations
+
+        root = pathlib.Path(os.environ["TENNISLABAI_PROTOCOL_ROOT"])
+        schema = json.loads((root / "schema" / "comparison.schema.json").read_text())
+        example = json.loads(
+            (root / "schema" / "examples" / "comparison.example.json").read_text()
+        )
+        records = {
+            "vitpose": [
+                {"participant_id": "P-01", "serve_id": "S-01", "stream_id": "SIDE-01",
+                 "view": "side", "frame_timestamp_ms": 100, "joint_id": "right_elbow",
+                 "value": 4.0, "status": "valid"},
+                {"participant_id": "P-01", "serve_id": "S-02", "stream_id": "SIDE-01",
+                 "view": "side", "frame_timestamp_ms": 200, "joint_id": "right_elbow",
+                 "value": 5.0, "status": "valid"},
+                {"participant_id": "P-02", "serve_id": "S-03", "stream_id": "SIDE-02",
+                 "view": "side", "frame_timestamp_ms": 100, "joint_id": "right_elbow",
+                 "value": 6.0, "status": "valid"},
+                {"participant_id": "P-02", "serve_id": "S-04", "stream_id": "SIDE-02",
+                 "view": "side", "frame_timestamp_ms": 200, "joint_id": "right_elbow",
+                 "value": 7.0, "status": "valid"},
+            ],
+            "joint_fusion": [
+                {"participant_id": "P-01", "serve_id": "S-01", "stream_id": "SIDE-01",
+                 "view": "side", "frame_timestamp_ms": 100, "joint_id": "right_elbow",
+                 "value": 3.0, "status": "valid"},
+                {"participant_id": "P-01", "serve_id": "S-02", "stream_id": "SIDE-01",
+                 "view": "side", "frame_timestamp_ms": 200, "joint_id": "right_elbow",
+                 "value": 4.0, "status": "valid"},
+                {"participant_id": "P-02", "serve_id": "S-03", "stream_id": "SIDE-02",
+                 "view": "side", "frame_timestamp_ms": 100, "joint_id": "right_elbow",
+                 "value": 5.0, "status": "valid"},
+                {"participant_id": "P-02", "serve_id": "S-04", "stream_id": "SIDE-02",
+                 "view": "side", "frame_timestamp_ms": 200, "joint_id": "right_elbow",
+                 "value": 6.0, "status": "valid"},
+            ],
+        }
+        paired = pair_comparison_observations(
+            comparison=example, observation_records_by_arm=records
+        )
+        self.assertEqual(paired["status"], "paired")
+        statistics = compute_comparison_statistics(
+            comparison=example, pairing_result=paired, n_resamples=200, seed=3
+        )
+        self.assertEqual(statistics["status"], "computed")
+        candidate = copy.deepcopy(example)
+        candidate["status"] = "computed"
+        candidate["computation"] = {
+            "code_repository": "MARYAM52Hz/TennisLabAI",
+            "code_commit": "a" * 40,
+            "computed_at": "2026-12-25T00:00:00Z",
+        }
+        candidate["results"] = statistics["results"]
+        errors = list(Draft202012Validator(schema).iter_errors(candidate))
+        self.assertEqual(errors, [], "\\n".join(error.message for error in errors))
