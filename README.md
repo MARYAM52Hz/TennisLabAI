@@ -187,3 +187,8 @@ The EM-02D-03 statistical layer provides participant-cluster bootstrap confidenc
 ### Research Comparison Reports
 
 The reproducible report builder is implemented in `serve_reel/code/common/research_comparison_report.py`. It transforms a computed Comparison and its pinned Metric definition into a versioned report, preserves stratified rows and sample accounting, and explicitly separates directional interpretation, statistical evidence, practical significance and scientific approval.
+
+
+## Scientific Benchmark Validation
+
+The cross-artifact validator in [RESEARCH_BENCHMARK_VALIDATION.md](./docs/serve_reel/RESEARCH_BENCHMARK_VALIDATION.md) checks reference scope, coordinate compatibility, split/leakage integrity, baseline applicability, Metric Result provenance and sample accounting. It builds a versioned validation record against the Protocol schema; it does not rank models or approve scientific superiority.
