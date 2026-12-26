@@ -332,19 +332,23 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
     records = {
         record.get("record_id"): record
         for record in (dataset_snapshot or {}).get("records", [])
-        if isinstance(record, dict)
+        if isinstance(record, dict) and record.get("record_id") is not None
     }
+    snapshot_record_ids = set(records)
     partition_id = comparison.get("evaluation_context", {}).get("partition_id")
     split_ids = comparison.get("evaluation_context", {}).get("split_manifest_ids", [])
     split_ok = bool(split_ids)
     leakage_ok = True
     partition_ok = True
+    participant_overlap_total = 0
+    participant_grouping_ok = True
     for split_id in split_ids:
         split = (split_manifests_by_id or {}).get(split_id)
         if not isinstance(split, dict):
             split_ok = False
             leakage_ok = False
             partition_ok = False
+            participant_grouping_ok = False
             errors.append("Missing Split Manifest: %s" % split_id)
             continue
         if (split.get("split_manifest_id") != split_id
@@ -355,20 +359,47 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
         if leakage.get("validation_status") != "passed":
             leakage_ok = False
         partitions = split.get("partitions", [])
+        partition_ids = [part.get("partition_id") for part in partitions]
+        if len(partition_ids) != len(set(partition_ids)):
+            partition_ok = False
         selected = next((p for p in partitions
                          if p.get("partition_id") == partition_id), None)
         if selected is None:
             partition_ok = False
         else:
-            if any(record_id not in records for record_id in selected.get("record_ids", [])):
+            selected_ids = selected.get("record_ids", [])
+            if any(record_id not in snapshot_record_ids for record_id in selected_ids):
                 partition_ok = False
-        seen = set()
+
+        assigned_ids = []
         for part in partitions:
-            ids = set(part.get("record_ids", []))
-            if seen & ids:
+            ids = part.get("record_ids", [])
+            if not isinstance(ids, list):
                 partition_ok = False
-            seen |= ids
-    _check(checks, "split_integrity", "passed" if split_ok else "failed",
+                continue
+            assigned_ids.extend(ids)
+        if (len(assigned_ids) != len(set(assigned_ids))
+                or set(assigned_ids) != snapshot_record_ids):
+            partition_ok = False
+
+        train = next((p for p in partitions if p.get("partition_id") == "train"), None)
+        test = next((p for p in partitions if p.get("partition_id") == "test"), None)
+        grouping_keys = split.get("grouping_keys", [])
+        if train is None or test is None or "participant_id" not in grouping_keys:
+            participant_grouping_ok = False
+            continue
+        train_participants = {
+            records[rid].get("group_keys", {}).get("participant_id")
+            for rid in train.get("record_ids", [])
+            if rid in records and records[rid].get("group_keys", {}).get("participant_id") is not None
+        }
+        test_participants = {
+            records[rid].get("group_keys", {}).get("participant_id")
+            for rid in test.get("record_ids", [])
+            if rid in records and records[rid].get("group_keys", {}).get("participant_id") is not None
+        }
+        participant_overlap_total += len(train_participants & test_participants)
+        _check(checks, "split_integrity", "passed" if split_ok else "failed",
            "All declared Split Manifests must bind to the exact Dataset Snapshot.")
     _check(checks, "test_partition_integrity",
            "passed" if partition_ok else "failed",
