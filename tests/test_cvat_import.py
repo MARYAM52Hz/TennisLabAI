@@ -32,6 +32,23 @@ CONFIG = json.dumps([
 ], sort_keys=True, separators=(",", ":")).encode("utf-8")
 PROFILE["source_config_blob_sha1"] = git_blob_sha1(CONFIG)
 XML = b'<?xml version="1.0"?><annotations><version>1.1</version></annotations>'
+
+KEYPOINTS_22 = PROFILE["keypoint_names"][:18] + PROFILE["keypoint_names"][-4:]
+CONFIG_22 = json.dumps([
+    {
+        "name": "P_player_skeleton",
+        "type": "skeleton",
+        "sublabels": [{"name": name, "type": "points"} for name in KEYPOINTS_22],
+    }
+], sort_keys=True, separators=(",", ":")).encode("utf-8")
+PROFILE_22 = {
+    **PROFILE,
+    "profile_id": "tennislabai_cvat_player_22_operational_v1",
+    "point_count": 22,
+    "keypoint_names": KEYPOINTS_22,
+    "source_config_blob_sha1": git_blob_sha1(CONFIG_22),
+}
+XML = b'<?xml version="1.0"?><annotations><version>1.1</version></annotations>'
 COMMIT = "f260cd25bd6ce99dc35ac26b5b0e7e5e3d280828"
 
 
@@ -52,6 +69,31 @@ class CVATImportBuilderTests(unittest.TestCase):
         }
         args.update(overrides)
         return build_cvat_import_manifest(**args)
+
+    def test_git_blob_sha1_matches_git_object_format(self):
+        expected = hashlib.sha1(
+            b"blob " + str(len(CONFIG)).encode("ascii") + b"\\0" + CONFIG
+        ).hexdigest()
+        self.assertEqual(git_blob_sha1(CONFIG), expected)
+
+    def test_accepts_registered_22_point_operational_profile(self):
+        manifest = self.build(
+            task_config_snapshot_bytes=CONFIG_22,
+            registered_config_snapshot_bytes=CONFIG_22,
+            registered_profile=PROFILE_22,
+        )
+        self.assertEqual(
+            manifest["annotation_profile"]["profile_id"],
+            "tennislabai_cvat_player_22_operational_v1",
+        )
+        self.assertEqual(
+            manifest["annotation_profile"]["registered_config_blob_sha1"],
+            PROFILE_22["source_config_blob_sha1"],
+        )
+        self.assertEqual(
+            manifest["annotation_profile"]["task_config_match"],
+            "exact_content",
+        )
 
     def test_builds_manifest_and_hashes_exact_payload_bytes(self):
         manifest = self.build(source_media_bytes=b"video bytes")
@@ -105,6 +147,16 @@ class CVATImportBuilderTests(unittest.TestCase):
     def test_rejects_path_in_export_filename(self):
         with self.assertRaisesRegex(ValueError, "basename"):
             self.build(export_filename="../private/serve.xml")
+
+    def test_rejects_windows_path_in_export_filename(self):
+        with self.assertRaisesRegex(ValueError, "basename"):
+            self.build(export_filename=r"C:\\private\\serve.xml")
+
+    def test_rejects_boolean_profile_point_count(self):
+        profile = copy.deepcopy(PROFILE_22)
+        profile["point_count"] = True
+        with self.assertRaisesRegex(ValueError, "inconsistent"):
+            self.build(registered_profile=profile)
 
     def test_rejects_inconsistent_33_point_profile(self):
         profile = copy.deepcopy(PROFILE)
