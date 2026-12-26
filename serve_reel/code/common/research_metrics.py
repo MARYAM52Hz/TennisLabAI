@@ -3,6 +3,7 @@
 These checks validate provenance and scientific preconditions. They do not
 compute metrics, certify reference data, or grant scientific approval.
 """
+import math
 
 
 def _nonempty(value):
@@ -168,8 +169,9 @@ def validate_metric_result_bundle(*, baseline, metric, experiment, protocol,
     status = result.get("status")
     value = result_data.get("value")
     if status == "computed":
-        _add(errors, isinstance(value, (int, float)) and not isinstance(value, bool),
-             "Computed Metric Result requires a numeric value")
+        _add(errors, isinstance(value, (int, float)) and not isinstance(value, bool)
+             and math.isfinite(value),
+             "Computed Metric Result requires a finite numeric value")
         _add(errors, valid_count > 0,
              "Computed Metric Result requires at least one valid observation")
         _add(errors, run.get("status") == "completed",
@@ -205,9 +207,14 @@ def validate_metric_result_bundle(*, baseline, metric, experiment, protocol,
                  "Metric Result confidence level does not match Metric policy")
     if uncertainty.get("method") in ("confidence_interval", "bootstrap"):
         lower, upper = uncertainty.get("lower"), uncertainty.get("upper")
-        _add(errors, isinstance(lower, (int, float)) and isinstance(upper, (int, float)),
-             "Confidence interval requires numeric lower and upper bounds")
-        if isinstance(lower, (int, float)) and isinstance(upper, (int, float)):
+        finite_bounds = (
+            isinstance(lower, (int, float)) and not isinstance(lower, bool)
+            and math.isfinite(lower) and isinstance(upper, (int, float))
+            and not isinstance(upper, bool) and math.isfinite(upper)
+        )
+        _add(errors, finite_bounds,
+             "Confidence interval requires finite numeric lower and upper bounds")
+        if finite_bounds:
             _add(errors, lower <= upper, "Confidence interval lower bound exceeds upper bound")
         _add(errors, uncertainty.get("confidence_level") is not None,
              "Confidence interval requires a confidence_level")
