@@ -120,6 +120,31 @@ class CvatParserTests(unittest.TestCase):
         self.assertEqual(result["skel"]["right_elbow"][0].tolist(), [0.0, 0.0])
         self.assertEqual(result["skel_status"]["left_elbow"][0], "occluded")
 
+    def test_preserves_player_keypoint_order_per_frame(self):
+        result = self.parse_fixture()
+        player = result["player_tracks"]["10"]
+        self.assertEqual(
+            player["keypoint_order_by_frame"][0],
+            ["right_elbow", "left_elbow"],
+        )
+
+    def test_rejects_duplicate_player_keypoint_in_one_skeleton(self):
+        xml = FIXTURE.replace(
+            '<points label="left_elbow" points="12,14" outside="0" occluded="1"/>',
+            '<points label="right_elbow" points="12,14" outside="0" occluded="1"/>',
+        )
+        with self.assertRaisesRegex(ValueError, "Duplicate player skeleton point"):
+            self.parse_fixture(xml)
+
+    def test_rejects_non_finite_player_keypoint_coordinates(self):
+        xml = FIXTURE.replace(
+            'label="right_elbow" points="0,0" outside="0" occluded="0"',
+            'label="right_elbow" points="nan,0" outside="0" occluded="0"',
+            1,
+        )
+        with self.assertRaisesRegex(ValueError, "must be finite"):
+            self.parse_fixture(xml)
+
     def test_keeps_player_track_identity_and_attributes(self):
         result = self.parse_fixture()
         self.assertEqual(set(result["player_tracks"]), {"10", "11"})
