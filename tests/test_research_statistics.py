@@ -120,6 +120,7 @@ class ComparisonStatisticsIntegrationTests(unittest.TestCase):
         comparison = {
             "analysis_plan": {
                 "estimand": "typical_participant",
+                "aggregation_unit": "participant",
                 "statistical_method": "cluster_bootstrap",
                 "resampling_unit": "participant",
                 "confidence_level": 0.95,
@@ -149,6 +150,21 @@ class ComparisonStatisticsIntegrationTests(unittest.TestCase):
         self.assertEqual(result["status"], "computed")
         self.assertEqual(result["results"][0]["effect_estimate"], 2.5)
         self.assertEqual(result["results"][0]["uncertainty"]["method"], "cluster_bootstrap")
+
+    def test_rejects_estimand_aggregation_unit_mismatch(self):
+        comparison = {"analysis_plan": {
+            "estimand": "typical_participant",
+            "aggregation_unit": "keypoint_observation",
+            "statistical_method": "cluster_bootstrap",
+            "resampling_unit": "participant",
+            "effect_definition": "candidate_minus_reference",
+        }}
+        result = compute_comparison_statistics(
+            comparison=comparison,
+            pairing_result={"status": "paired", "comparisons": []},
+        )
+        self.assertEqual(result["status"], "invalid")
+        self.assertTrue(any("aggregation_unit" in error for error in result["errors"]))
 
     def test_fails_closed_for_unsupported_effect_definition(self):
         result = compute_comparison_statistics(
@@ -183,6 +199,7 @@ class StratifiedStatisticsTests(unittest.TestCase):
         self.plan = {
             "analysis_plan": {
                 "estimand": "typical_participant",
+                "aggregation_unit": "participant",
                 "statistical_method": "cluster_bootstrap",
                 "resampling_unit": "participant",
                 "confidence_level": 0.95,
