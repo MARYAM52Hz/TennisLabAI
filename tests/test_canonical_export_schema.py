@@ -12,6 +12,9 @@ from test_canonical_export import CONTEXT, PARSED, PROFILE_REF
 
 def build_canonical_record(*args, **kwargs):
     kwargs.setdefault("annotation_profile_id", PROFILE_REF["profile_id"])
+    kwargs.setdefault(
+        "annotation_profile_config_blob_sha1", PROFILE_REF["source_config_blob_sha1"]
+    )
     return _build_canonical_record(*args, **kwargs)
 
 
