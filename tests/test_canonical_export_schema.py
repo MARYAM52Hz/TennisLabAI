@@ -6,8 +6,13 @@ import unittest
 
 from jsonschema import Draft202012Validator
 
-from serve_reel.code.common.canonical_export import build_canonical_record
-from test_canonical_export import CONTEXT, PARSED
+from serve_reel.code.common.canonical_export import build_canonical_record as _build_canonical_record
+from test_canonical_export import CONTEXT, PARSED, PROFILE_REF
+
+
+def build_canonical_record(*args, **kwargs):
+    kwargs.setdefault("annotation_profile_id", PROFILE_REF["profile_id"])
+    return _build_canonical_record(*args, **kwargs)
 
 
 class CanonicalExportSchemaIntegrationTests(unittest.TestCase):
