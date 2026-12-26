@@ -341,3 +341,74 @@ When choosing the next implementation step, prioritize:
 7. Reproducible implementation and only then broader automation.
 
 The project should expand from reliable, evidence-grounded serve understanding toward biomechanical and performance intelligence—not from a large collection of unvalidated features toward an unsupported claim of a complete autonomous coach.
+
+
+## 6.12 Workflow definition, orchestration, and execution control
+
+Workflow execution is a first-class infrastructure capability. A workflow is a versioned, validated dependency graph, not an informal sequence of scripts.
+
+Its logical components are:
+
+- **Workflow Definition Registry:** immutable, versioned definitions with declared inputs, outputs, task contracts, dependency types, policies, and failure behaviour.
+- **DAG Validator:** checks missing dependencies, cycles, contract compatibility, and required inputs before execution.
+- **Dependency Resolver:** determines task readiness and distinguishes required success, required output, acceptable partial output, optional, conditional, quality-gate, and human-approval dependencies.
+- **Execution Planner:** schedules ready tasks according to priority, dependency state, domain policy, and available resources.
+- **Resource Manager:** accounts for CPU, GPU/VRAM, RAM, storage, I/O, worker capacity, and execution limits. Resource pressure must not silently change scientific settings or substitute an unvalidated model.
+- **Execution Runtime:** runs bounded tasks, records attempts and checkpoints, and supports controlled pause, resume, cancellation, recovery, replay, and new runs.
+- **Workflow State and Trace Store:** preserves state transitions, events, task attempts, artifacts, resource use, and causal lineage.
+
+The initial implementation direction is a modular monolith with durable background execution, explicit task contracts, idempotent consumers, transactional event publication, and partial execution. Distributed services or a dedicated workflow platform should be introduced only when measured requirements justify them.
+
+A workflow may complete partially. Failure of one branch must not erase valid independent results. For example, invalid camera calibration may block a 3D branch while valid 2D observations remain available. A completed workflow means execution finished; it does not mean scientific approval was granted.
+
+## 6.13 Model registry, experiment governance, and controlled evolution
+
+Model management is separate from model execution and deployment.
+
+- **Model Definition** identifies a conceptual method or model family.
+- **Model Version** identifies an immutable implementation and weight set.
+- **Training Run** records a specific training execution.
+- **Experiment** records the research question, hypothesis, controls, and analysis plan.
+- **Evaluation Run** records an evaluation against exact dataset, split, benchmark, reference, and protocol versions.
+- **Validation Record** states the evidence, scope, limitations, and independent-review status.
+- **Release Record** captures an authorized decision for a declared use.
+- **Deployment** identifies where and under which policy a model version is used.
+
+Every model version must be traceable to code revision, artifact/weight hashes, training configuration, environment, training dataset snapshot, annotation and schema versions, and relevant run records. Names such as `best.pt` are not stable model identities.
+
+The model lifecycle is scope-aware: Registered → Experimental → Candidate → Validated within scope → Approved → Canary → Production → Deprecated/Retired, with rejection and rollback paths. Validation is not universal: task, view, acquisition track, recording conditions, participant population, and intended use must be explicit.
+
+Model comparisons must not collapse performance into one score. Pose evaluation includes per-joint, per-view, per-participant, and condition-specific results where relevant. Single-model baselines, best-single-model selection, per-joint adaptive selection, weighted fusion, and an oracle upper bound have different meanings; the oracle is diagnostic only and must never be treated as a deployable selector.
+
+Training eligibility, benchmark eligibility, and reference eligibility are independent decisions. Test partitions remain protected. Continual learning must address forgetting, participant/domain leakage, correlated errors, and regression. Drift detection may trigger investigation, but does not authorize training, release, or deployment.
+
+No model may approve its own validation, alter protected evaluation data, or deploy itself. Release and policy changes remain subject to the designated human approval process.
+
+Detailed contract and governance rules: [Model Lifecycle and Experiment Governance](model_lifecycle.md).
+
+## 6.14 Model serving and adaptive inference (architectural target)
+
+Model serving and inference runtime are distinct from the Model Registry and Workflow Engine. The Registry establishes which exact model versions exist and their approved scopes; the serving layer loads and executes an authorized version; the inference runtime manages batching, device placement, resource limits, failures, and output provenance.
+
+Adaptive routing may select a model or estimation strategy at Trial, temporal-window, frame, region, or joint level. Routing signals may include calibrated uncertainty, local image quality, visibility, occlusion, model disagreement, temporal consistency, domain validity, physical constraints, and measured historical error.
+
+Permitted decisions include single-model selection, specialist routing, weighted fusion, temporal refinement, constraint-guided estimation, and abstention. Routing policy versions must be pinned to each run. A model's reported confidence is not directly comparable across models unless calibration supports that comparison. Correlated model errors must be considered before fusion.
+
+The serving and routing design remains a target architecture until separately specified, implemented, tested, and validated. It must not be inferred from the existence of model weights or an inference script.
+
+## 11. Cross-repository ownership and contract boundaries
+
+The repositories have distinct responsibilities:
+
+| Repository | Owns | Does not own |
+|---|---|---|
+| `TennisLabAI` | Research framework architecture, executable applications, orchestration, model/experiment lifecycle, inference, evaluation execution, and integration adapters | The authoritative annotation taxonomy and shared canonical schema definitions |
+| `TennisLabAI-Annotation-Protocol` | Annotation semantics, CVAT mapping/templates, canonical research-record schemas, schema examples, and protocol-level contract tests | Model training, model serving, workflow scheduling, scientific release approval, or runtime orchestration |
+
+TennisLabAI consumes a pinned Protocol schema/version and implements adapters against that exact contract. The Protocol remains framework-agnostic and must not encode TennisLabAI-specific runtime assumptions. Cross-repository changes require compatibility review and explicit version-pin updates.
+
+A schema-valid record is structurally valid, not automatically a qualified reference, scientifically valid measurement, or approved dataset.
+
+
+
+Implementation detail for execution governance is maintained in [Workflow Execution](workflow_execution.md); model and experiment governance is maintained in [Model Lifecycle](model_lifecycle.md). These documents inherit the same target-architecture status and must not be interpreted as evidence of implemented runtime capabilities.
