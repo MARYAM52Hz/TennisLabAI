@@ -178,7 +178,7 @@ class CanonicalExportTests(unittest.TestCase):
         names = [point["name"] for point in player["sublabels"]]
         self.assertEqual(names, PROFILE_REF_22["keypoint_names"])
         blob = hashlib.sha1(
-            b"blob " + str(len(raw)).encode("ascii") + b"\\0" + raw
+            b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw
         ).hexdigest()
         self.assertEqual(blob, PROFILE_REF_22["source_config_blob_sha1"])
 
