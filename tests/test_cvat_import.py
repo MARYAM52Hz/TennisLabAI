@@ -12,7 +12,16 @@ PROFILE = {
     "version": "1.0.0",
     "source_config_blob_sha1": None,
     "point_count": 33,
-    "keypoint_names": ["point_%02d" % index for index in range(33)],
+    "keypoint_names": [
+        "left_elbow", "left_shoulder", "right_shoulder", "right_elbow",
+        "left_wrist", "right_wrist", "left_hip", "right_hip",
+        "left_knee", "right_knee", "left_ankle", "right_ankle",
+        "left_heel", "right_heel", "left_foot_index", "right_foot_index",
+        "top_spine", "bottom_spine", "nose", "left_eye_inner", "left_eye",
+        "left_eye_outer", "right_eye_inner", "right_eye", "right_eye_outer",
+        "left_ear", "right_ear", "mouth_left", "mouth_right",
+        "left_index", "left_thumb", "right_index", "right_thumb",
+    ],
 }
 CONFIG = json.dumps([{
     "name": "P_player_skeleton",
