@@ -12,11 +12,25 @@ PROFILE_REF = {
     "source_config_ref": "cvat/project/labels.json",
     "source_config_blob_sha1": "bc3f5d3f6c2e44046fdc2a541c50e169eda51083",
     "source_commit": "f260cd25bd6ce99dc35ac26b5b0e7e5e3d280828",
+    "point_count": 33,
+    "keypoint_names": [
+        "left_elbow", "left_shoulder", "right_shoulder", "right_elbow",
+        "left_wrist", "right_wrist", "left_hip", "right_hip",
+        "left_knee", "right_knee", "left_ankle", "right_ankle",
+        "left_heel", "right_heel", "left_foot_index", "right_foot_index",
+        "top_spine", "bottom_spine", "nose", "left_eye_inner", "left_eye",
+        "left_eye_outer", "right_eye_inner", "right_eye", "right_eye_outer",
+        "left_ear", "right_ear", "mouth_left", "mouth_right",
+        "left_index", "left_thumb", "right_index", "right_thumb"
+    ],
 }
 
 
 def build_canonical_record(*args, **kwargs):
     kwargs.setdefault("annotation_profile_id", PROFILE_REF["profile_id"])
+    kwargs.setdefault(
+        "annotation_profile_config_blob_sha1", PROFILE_REF["source_config_blob_sha1"]
+    )
     return _build_canonical_record(*args, **kwargs)
 
 
@@ -114,6 +128,52 @@ class CanonicalExportTests(unittest.TestCase):
                 frame_timestamps_s=[0.0, 0.033, 0.08],
                 image_width_px=100, image_height_px=80,
             )
+
+    def test_rejects_mismatched_cvat_profile_config_fingerprint(self):
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            _build_canonical_record(
+                PARSED, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+                annotation_profile_id=PROFILE_REF["profile_id"],
+                annotation_profile_config_blob_sha1="0" * 40,
+            )
+
+    def test_rejects_keypoint_name_outside_registered_profile(self):
+        parsed = copy.deepcopy(PARSED)
+        parsed["player_tracks"]["7"]["keypoints"]["legacy_22_only_point"] = np.array(
+            [[1., 1.], [1., 1.], [1., 1.]]
+        )
+        with self.assertRaisesRegex(ValueError, "outside annotation profile"):
+            build_canonical_record(
+                parsed, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+            )
+
+    def test_rejects_keypoint_order_conflicting_with_registered_profile(self):
+        parsed = copy.deepcopy(PARSED)
+        parsed["player_tracks"]["7"]["keypoint_order_by_frame"] = {
+            0: ["right_elbow", "left_elbow"]
+        }
+        with self.assertRaisesRegex(ValueError, "order conflicts"):
+            build_canonical_record(
+                parsed, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+            )
+
+    def test_allows_sparse_profile_keypoints_without_synthesis(self):
+        result = build_canonical_record(
+            PARSED, record_context=CONTEXT, stream_id="video-side-001",
+            frame_timestamps_s=[0.0, 0.033, 0.08],
+            image_width_px=100, image_height_px=80,
+        )
+        player_names = {
+            item["object"]["keypoint_name"] for item in result["annotations"]
+            if item["object"]["track_id"] == "7"
+        }
+        self.assertEqual(player_names, {"right_elbow"})
 
     def test_rejects_unregistered_player_annotation_profile(self):
         with self.assertRaisesRegex(ValueError, "exactly one"):
