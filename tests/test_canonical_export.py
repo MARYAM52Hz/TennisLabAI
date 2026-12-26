@@ -461,6 +461,16 @@ class CanonicalExportTests(unittest.TestCase):
                 image_width_px=100, image_height_px=80,
             )
 
+    def test_rejects_non_finite_point_coordinates(self):
+        from serve_reel.code.common.canonical_export import _point_geometry
+        with self.assertRaisesRegex(ValueError, "finite"):
+            _point_geometry((float("nan"), 2.0), 100, 80)
+
+    def test_rejects_non_finite_ellipse_geometry(self):
+        from serve_reel.code.common.canonical_export import _ellipse_geometry
+        with self.assertRaisesRegex(ValueError, "finite"):
+            _ellipse_geometry((1.0, float("inf"), 2.0, 3.0), 100, 80, {})
+
     def test_rejects_unknown_stream(self):
         with self.assertRaisesRegex(ValueError, "stream_id"):
             build_canonical_record(
