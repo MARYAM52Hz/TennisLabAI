@@ -18,6 +18,15 @@ MANIFEST_SCHEMA_VERSION = "1.0.0"
 SUPPORTED_EXPORT_FORMAT = "CVAT for video 1.1"
 
 
+
+def git_blob_sha1(payload: bytes) -> str:
+    """Return Git's SHA-1 object ID for an exact blob byte sequence."""
+    if not isinstance(payload, bytes):
+        raise TypeError("payload must be bytes")
+    header = ("blob %d\\0" % len(payload)).encode("ascii")
+    return hashlib.sha1(header + payload).hexdigest()
+
+
 def sha256_bytes(payload: bytes) -> str:
     if not isinstance(payload, bytes):
         raise TypeError("payload must be bytes")
@@ -138,6 +147,11 @@ def build_cvat_import_manifest(
     _validate_cvat_xml(annotation_export_bytes)
     actual_config = _json_object(task_config_snapshot_bytes, "task_config_snapshot")
     expected_config = _json_object(registered_config_snapshot_bytes, "registered_config_snapshot")
+    registered_blob_sha1 = git_blob_sha1(registered_config_snapshot_bytes)
+    if registered_blob_sha1 != registered_profile["source_config_blob_sha1"]:
+        raise ValueError(
+            "registered configuration bytes do not match the profile's pinned Git blob SHA-1"
+        )
     if actual_config != expected_config:
         raise ValueError(
             "retrieved CVAT task configuration does not exactly match the registered profile snapshot"
