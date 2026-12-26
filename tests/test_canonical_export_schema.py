@@ -7,7 +7,7 @@ import unittest
 from jsonschema import Draft202012Validator
 
 from serve_reel.code.common.canonical_export import build_canonical_record as _build_canonical_record
-from test_canonical_export import CONTEXT, PARSED, PROFILE_REF
+from test_canonical_export import CVAT_IMPORT_MANIFEST, CONTEXT, PARSED, PROFILE_REF
 
 
 def build_canonical_record(*args, **kwargs):
