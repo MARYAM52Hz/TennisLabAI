@@ -436,7 +436,8 @@ def _validate_context(record, stream_id, timestamps, width, height):
 
 def build_canonical_record(parsed, *, record_context, stream_id,
                            frame_timestamps_s, image_width_px, image_height_px,
-                           participant_id_by_track=None, annotation_profile_id=None):
+                           participant_id_by_track=None, annotation_profile_id=None,
+                           annotation_profile_config_blob_sha1=None):
     """Convert parser output into canonical observations and events for one stream.
 
     record_context supplies dataset, acquisition session, video stream, serve
@@ -460,6 +461,51 @@ def build_canonical_record(parsed, *, record_context, stream_id,
             raise ValueError(
                 "annotation_profile_id must resolve to exactly one record_context.annotation_profiles entry"
             )
+        profile = matches[0]
+        registered_blob = profile.get("source_config_blob_sha1")
+        if not annotation_profile_config_blob_sha1:
+            raise ValueError(
+                "annotation_profile_config_blob_sha1 is required for player skeleton export"
+            )
+        if annotation_profile_config_blob_sha1 != registered_blob:
+            raise ValueError(
+                "CVAT configuration blob SHA-1 does not match the registered annotation profile"
+            )
+        profile_names = profile.get("keypoint_names")
+        profile_count = profile.get("point_count")
+        if (not isinstance(profile_names, list) or not profile_names
+                or len(profile_names) != len(set(profile_names))
+                or profile_count != len(profile_names)):
+            raise ValueError(
+                "Registered annotation profile must declare a unique ordered keypoint_names list "
+                "whose length matches point_count"
+            )
+        profile_index = {name: index for index, name in enumerate(profile_names)}
+        for track_id, track in player_tracks.items():
+            keypoints = track.get("keypoints", {})
+            unknown = sorted(set(keypoints) - set(profile_index))
+            if unknown:
+                raise ValueError(
+                    "Player track %s contains keypoints outside annotation profile: %s"
+                    % (track_id, ", ".join(unknown))
+                )
+            for frame, ordered_names in track.get("keypoint_order_by_frame", {}).items():
+                if len(ordered_names) != len(set(ordered_names)):
+                    raise ValueError(
+                        "Duplicate player keypoint names in track %s frame %s" % (track_id, frame)
+                    )
+                unknown_ordered = [name for name in ordered_names if name not in profile_index]
+                if unknown_ordered:
+                    raise ValueError(
+                        "Unknown player keypoints in track %s frame %s: %s"
+                        % (track_id, frame, ", ".join(unknown_ordered))
+                    )
+                indices = [profile_index[name] for name in ordered_names]
+                if indices != sorted(indices):
+                    raise ValueError(
+                        "Player keypoint order conflicts with registered profile in track %s frame %s"
+                        % (track_id, frame)
+                    )
     _map_contact_serve_context(record, parsed)
     timestamps = [float(value) for value in frame_timestamps_s]
     width, height = image_width_px, image_height_px
