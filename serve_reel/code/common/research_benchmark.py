@@ -450,7 +450,12 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
             continue
         baseline_keypoint = baseline.get("output_contract", {}).get("keypoint_schema_id")
         reference_keypoint = reference_standard.get("keypoint_schema_id")
-        if reference_keypoint and baseline_keypoint and reference_keypoint != baseline_keypoint:
+        keypoint_metric = metric.get("metric_family") == "spatial_accuracy"
+        if keypoint_metric and (
+            not _nonempty(reference_keypoint)
+            or not _nonempty(baseline_keypoint)
+            or reference_keypoint != baseline_keypoint
+        ):
             keypoint_mapping_ok = False
         applicability = baseline.get("applicability", {})
         for trial_id in arm.get("trial_ids", []):
