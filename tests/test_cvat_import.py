@@ -60,6 +60,7 @@ class CVATImportBuilderTests(unittest.TestCase):
             "cvat_instance_ref": "test-cvat",
             "annotation_export_bytes": XML,
             "task_config_snapshot_bytes": CONFIG,
+            "task_config_retrieval_method": "cvat_api_task",
             "registered_config_snapshot_bytes": CONFIG,
             "registered_profile": PROFILE,
             "importer_name": "tennislabai-cvat-importer",
@@ -102,6 +103,24 @@ class CVATImportBuilderTests(unittest.TestCase):
         self.assertEqual(manifest["source_media"]["sha256"], hashlib.sha256(b"video bytes").hexdigest())
         self.assertEqual(manifest["annotation_profile"]["task_config_match"], "exact_content")
         self.assertEqual(manifest["task_id"], 34)
+
+    def test_records_declared_task_configuration_retrieval_method(self):
+        manifest = self.build(
+            task_config_retrieval_method="cvat_project_backup",
+            task_config_artifact_ref="artifact://project-config/backup-001",
+        )
+        self.assertEqual(
+            manifest["task_configuration"]["retrieval_method"],
+            "cvat_project_backup",
+        )
+        self.assertEqual(
+            manifest["task_configuration"]["artifact_ref"],
+            "artifact://project-config/backup-001",
+        )
+
+    def test_rejects_unsupported_task_configuration_retrieval_method(self):
+        with self.assertRaisesRegex(ValueError, "retrieval_method"):
+            self.build(task_config_retrieval_method="browser_copy")
 
     def test_missing_source_media_is_explicit(self):
         self.assertIsNone(self.build()["source_media"]["sha256"])
