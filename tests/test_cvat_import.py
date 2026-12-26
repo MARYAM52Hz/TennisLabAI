@@ -14,8 +14,11 @@ PROFILE = {
     "point_count": 33,
     "keypoint_names": ["point_%02d" % index for index in range(33)],
 }
-CONFIG = json.dumps({"labels": [{"name": "P_player_skeleton", "keypoints": PROFILE["keypoint_names"]}]},
-                    sort_keys=True, separators=(",", ":")).encode("utf-8")
+CONFIG = json.dumps([{
+    "name": "P_player_skeleton",
+    "type": "skeleton",
+    "sublabels": [{"name": name, "type": "points"} for name in PROFILE["keypoint_names"]],
+}], sort_keys=True, separators=(",", ":")).encode("utf-8")
 XML = b'<?xml version="1.0"?><annotations><version>1.1</version></annotations>'
 COMMIT = "f260cd25bd6ce99dc35ac26b5b0e7e5e3d280828"
 
@@ -53,6 +56,19 @@ class CVATImportBuilderTests(unittest.TestCase):
         changed = json.dumps({"labels": []}).encode()
         with self.assertRaisesRegex(ValueError, "does not exactly match"):
             self.build(task_config_snapshot_bytes=changed)
+
+    def test_rejects_reordered_33_point_profile(self):
+        changed_config = json.dumps([{
+            "name": "P_player_skeleton",
+            "type": "skeleton",
+            "sublabels": [{"name": name, "type": "points"}
+                          for name in reversed(PROFILE["keypoint_names"])],
+        }], sort_keys=True, separators=(",", ":")).encode("utf-8")
+        with self.assertRaisesRegex(ValueError, "does not exactly match"):
+            self.build(
+                task_config_snapshot_bytes=changed_config,
+                registered_config_snapshot_bytes=changed_config,
+            )
 
     def test_rejects_invalid_xml(self):
         with self.assertRaisesRegex(ValueError, "valid CVAT XML"):
