@@ -342,6 +342,8 @@ def _observation(*, observation_id, stream_id, frame, timestamp_s, object_id,
 
 
 def _point_geometry(xy, width, height):
+    if len(xy) < 2 or not all(math.isfinite(float(value)) for value in xy[:2]):
+        raise ValueError("point coordinates must be finite numeric values")
     return {
         "type": "point", "coordinate_space": "original_image_px",
         "image_width_px": int(width), "image_height_px": int(height),
@@ -351,6 +353,10 @@ def _point_geometry(xy, width, height):
 
 def _ellipse_geometry(values, width, height, shape_attrs):
     cx, cy, rx, ry = [float(v) for v in values[:4]]
+    if not all(math.isfinite(value) for value in (cx, cy, rx, ry)):
+        raise ValueError("ellipse geometry must contain finite numeric values")
+    if rx < 0 or ry < 0:
+        raise ValueError("ellipse radii must be non-negative")
     data = {"cx": cx, "cy": cy, "rx": rx, "ry": ry}
     if "rotation" in shape_attrs:
         try:
