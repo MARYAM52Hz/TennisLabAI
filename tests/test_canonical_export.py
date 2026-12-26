@@ -1,5 +1,9 @@
 """Tests for the explicit CVAT-to-Canonical-Research-Record adapter."""
 import copy
+import hashlib
+import json
+import os
+import pathlib
 import unittest
 
 import numpy as np
@@ -160,6 +164,24 @@ PARSED = {
 
 
 class CanonicalExportTests(unittest.TestCase):
+    def test_22_point_profile_matches_pinned_protocol_snapshot(self):
+        protocol_root = os.environ.get("TENNISLABAI_PROTOCOL_ROOT")
+        if not protocol_root:
+            self.skipTest("pinned Protocol checkout is not configured")
+        config_path = (
+            pathlib.Path(protocol_root)
+            / "cvat" / "project" / "labels.webui.operational.22.v1.json"
+        )
+        raw = config_path.read_bytes()
+        labels = json.loads(raw)
+        player = next(label for label in labels if label["name"] == "P_player_skeleton")
+        names = [point["name"] for point in player["sublabels"]]
+        self.assertEqual(names, PROFILE_REF_22["keypoint_names"])
+        blob = hashlib.sha1(
+            b"blob " + str(len(raw)).encode("ascii") + b"\\0" + raw
+        ).hexdigest()
+        self.assertEqual(blob, PROFILE_REF_22["source_config_blob_sha1"])
+
     def test_exports_with_user_confirmed_22_point_profile(self):
         context = copy.deepcopy(CONTEXT)
         context["annotation_profiles"] = [PROFILE_REF_22]
