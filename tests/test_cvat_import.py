@@ -4,13 +4,13 @@ import hashlib
 import json
 import unittest
 
-from serve_reel.code.common.cvat_import import build_cvat_import_manifest
+from serve_reel.code.common.cvat_import import build_cvat_import_manifest, git_blob_sha1
 
 
 PROFILE = {
     "profile_id": "tennislabai_cvat_player_33_v1",
     "version": "1.0.0",
-    "source_config_blob_sha1": "bc3f5d3f6c2e44046fdc2a541c50e169eda51083",
+    "source_config_blob_sha1": None,
     "point_count": 33,
     "keypoint_names": ["point_%02d" % index for index in range(33)],
 }
@@ -18,7 +18,8 @@ CONFIG = json.dumps([{
     "name": "P_player_skeleton",
     "type": "skeleton",
     "sublabels": [{"name": name, "type": "points"} for name in PROFILE["keypoint_names"]],
-}], sort_keys=True, separators=(",", ":")).encode("utf-8")
+]}], sort_keys=True, separators=(",", ":")).encode("utf-8")
+PROFILE["source_config_blob_sha1"] = git_blob_sha1(CONFIG)
 XML = b'<?xml version="1.0"?><annotations><version>1.1</version></annotations>'
 COMMIT = "f260cd25bd6ce99dc35ac26b5b0e7e5e3d280828"
 
