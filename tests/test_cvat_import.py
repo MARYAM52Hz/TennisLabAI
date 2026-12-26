@@ -80,6 +80,10 @@ class CVATImportBuilderTests(unittest.TestCase):
             self.build(
                 task_config_snapshot_bytes=changed_config,
                 registered_config_snapshot_bytes=changed_config,
+                registered_profile={
+                    **PROFILE,
+                    "source_config_blob_sha1": git_blob_sha1(changed_config),
+                },
             )
 
     def test_rejects_invalid_xml(self):
