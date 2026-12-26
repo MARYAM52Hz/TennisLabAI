@@ -26,7 +26,7 @@ PROFILE = {
 CONFIG = json.dumps([{
     "name": "P_player_skeleton",
     "type": "skeleton",
-    "sublabels": [{"name": name, "type": "points"} for name in PROFILE["keypoint_names"]],
+    "sublabels": [{"name": name, "type": "points"} for name in PROFILE["keypoint_names"]]],
 ]}], sort_keys=True, separators=(",", ":")).encode("utf-8")
 PROFILE["source_config_blob_sha1"] = git_blob_sha1(CONFIG)
 XML = b'<?xml version="1.0"?><annotations><version>1.1</version></annotations>'
