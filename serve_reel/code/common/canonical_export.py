@@ -474,6 +474,7 @@ def build_canonical_record(parsed, *, record_context, stream_id,
         profile_names = profile.get("keypoint_names")
         profile_count = profile.get("point_count")
         if (not isinstance(profile_names, list) or not profile_names
+                or any(not isinstance(name, str) or not name for name in profile_names)
                 or len(profile_names) != len(set(profile_names))
                 or profile_count != len(profile_names)):
             raise ValueError(
