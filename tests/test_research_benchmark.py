@@ -157,7 +157,9 @@ class ResearchBenchmarkTests(unittest.TestCase):
             baselines_by_ref=self.baselines,
             metric_results_by_id=self.metric_results,
             dataset_snapshot=self.snapshot,
-            split_manifests_by_id={"SPLIT-TEST-001": self.split},
+            split_manifests_by_id=getattr(
+                self, "split_manifests", {"SPLIT-TEST-001": self.split}
+            ),
             trials_by_id=self.trials, reference_standard=self.reference,
             reference_qualification=self.reference_qualification,
             sample_design=self.sample_design, validation_id="BVAL-1",
@@ -254,6 +256,57 @@ class ResearchBenchmarkTests(unittest.TestCase):
         result = self.validate()
         self.assertTrue(any("participant overlap" in e.lower() or "Participant leakage" in e
                             for e in result["errors"]))
+        self.assertEqual(result["report"]["decision"]["status"], "failed")
+
+    def test_cross_validation_checks_participant_leakage_within_each_fold(self):
+        self.snapshot["records"] = [
+            {"record_id": "REC-01", "group_keys": {
+                "participant_id": "P-01", "serve_id": "S-01"}},
+            {"record_id": "REC-02", "group_keys": {
+                "participant_id": "P-02", "serve_id": "S-02"}},
+        ]
+        fold_one = copy.deepcopy(self.split)
+        fold_one["partitions"] = [
+            {"partition_id": "train", "record_ids": ["REC-01"]},
+            {"partition_id": "test", "record_ids": ["REC-02"]},
+        ]
+        fold_two = copy.deepcopy(self.split)
+        fold_two["split_manifest_id"] = "SPLIT-FOLD-2"
+        fold_two["partitions"] = [
+            {"partition_id": "train", "record_ids": ["REC-02"]},
+            {"partition_id": "test", "record_ids": ["REC-01"]},
+        ]
+        self.split = fold_one
+        self.split_manifests = {
+            "SPLIT-TEST-001": fold_one,
+            "SPLIT-FOLD-2": fold_two,
+        }
+        self.comparison["evaluation_context"]["split_manifest_ids"].append("SPLIT-FOLD-2")
+        self.sample_design["participant_count"] = 2
+        self.sample_design["serve_count"] = 2
+        result = self.validate()
+        check = next(c for c in result["report"]["checks"]
+                     if c["check_id"] == "participant_leakage")
+        self.assertEqual(check["status"], "passed")
+
+    def test_split_manifest_must_cover_entire_snapshot(self):
+        self.snapshot["records"].append({
+            "record_id": "REC-UNASSIGNED",
+            "group_keys": {"participant_id": "P-OTHER", "serve_id": "S-OTHER"},
+        })
+        result = self.validate()
+        self.assertEqual(result["report"]["decision"]["status"], "failed")
+        check = next(c for c in result["report"]["checks"]
+                     if c["check_id"] == "test_partition_integrity")
+        self.assertEqual(check["status"], "failed")
+
+    def test_keypoint_benchmark_requires_both_schema_ids(self):
+        key = next(iter(self.baselines))
+        self.baselines[key]["output_contract"].pop("keypoint_schema_id", None)
+        result = self.validate()
+        check = next(c for c in result["report"]["checks"]
+                     if c["check_id"] == "keypoint_mapping_compatibility")
+        self.assertEqual(check["status"], "failed")
         self.assertEqual(result["report"]["decision"]["status"], "failed")
 
     def test_failed_leakage_check_blocks_benchmark(self):
