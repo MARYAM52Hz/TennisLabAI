@@ -11,7 +11,7 @@ import json
 import uuid
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
-from pathlib import PurePath
+from pathlib import PurePath, PureWindowsPath
 
 
 MANIFEST_SCHEMA_VERSION = "1.0.0"
@@ -23,7 +23,7 @@ def git_blob_sha1(payload: bytes) -> str:
     """Return Git's SHA-1 object ID for an exact blob byte sequence."""
     if not isinstance(payload, bytes):
         raise TypeError("payload must be bytes")
-    header = ("blob %d\\0" % len(payload)).encode("ascii")
+    header = ("blob %d\0" % len(payload)).encode("ascii")
     return hashlib.sha1(header + payload).hexdigest()
 
 
@@ -63,16 +63,24 @@ def _validate_cvat_xml(xml_bytes: bytes):
 
 
 def _validate_profile(profile):
+    if not isinstance(profile, dict):
+        raise ValueError("registered_profile must be an object")
     required = ("profile_id", "version", "source_config_blob_sha1", "point_count", "keypoint_names")
     missing = [key for key in required if key not in profile]
     if missing:
         raise ValueError("registered profile missing fields: " + ", ".join(missing))
+    for field in ("profile_id", "version"):
+        if not isinstance(profile[field], str) or not profile[field].strip():
+            raise ValueError("registered profile %s must be non-empty" % field)
     names = profile["keypoint_names"]
     if not isinstance(names, list) or not names or any(
         not isinstance(name, str) or not name.strip() for name in names
     ):
         raise ValueError("registered profile keypoint_names must be non-empty strings")
-    if len(names) != len(set(names)) or profile["point_count"] != len(names):
+    point_count = profile["point_count"]
+    if (isinstance(point_count, bool) or not isinstance(point_count, int)
+            or point_count < 1 or len(names) != len(set(names))
+            or point_count != len(names)):
         raise ValueError("registered profile keypoint count/order definition is inconsistent")
     fingerprint = profile["source_config_blob_sha1"]
     if not isinstance(fingerprint, str) or len(fingerprint) != 40 or any(
@@ -166,7 +174,15 @@ def build_cvat_import_manifest(
         )
 
     if export_filename is not None:
-        if not isinstance(export_filename, str) or PurePath(export_filename).name != export_filename:
+        if (
+            not isinstance(export_filename, str)
+            or not export_filename.strip()
+            or export_filename in (".", "..")
+            or "/" in export_filename
+            or "\\" in export_filename
+            or PurePath(export_filename).name != export_filename
+            or PureWindowsPath(export_filename).name != export_filename
+        ):
             raise ValueError("export_filename must be a basename, not a local path")
 
     if job_ids is not None:
