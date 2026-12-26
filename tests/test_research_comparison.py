@@ -41,6 +41,20 @@ def comparison():
 
 
 class ComparisonPairingTests(unittest.TestCase):
+    def test_rejects_unimplemented_failed_prediction_policy(self):
+        config = comparison()
+        config["pairing"]["failed_prediction_policy"] = "count_as_failure"
+        result = pair_comparison_observations(
+            comparison=config,
+            observation_records_by_arm={
+                "base": [row("S-01", "right_elbow", 4.0)],
+                "candidate-a": [row("S-01", "right_elbow", 3.0)],
+                "candidate-b": [row("S-01", "right_elbow", 3.5)],
+            },
+        )
+        self.assertEqual(result["status"], "invalid")
+        self.assertTrue(any("not implemented" in error for error in result["errors"]))
+
     def setUp(self):
         self.reference = [row("S-01", "right_elbow", 4.0),
                           row("S-01", "right_wrist", 5.0)]
