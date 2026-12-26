@@ -18,14 +18,18 @@ def _track_attributes(track):
     return {str(k): str(v) for k, v in (track.get("attributes") or {}).items()}
 
 
-def _source_metadata(source_format, label, shape_type, track_attrs, shape_attrs):
-    return {
+def _source_metadata(source_format, label, shape_type, track_attrs, shape_attrs,
+                     annotation_profile_id=None):
+    metadata = {
         "format": source_format,
         "label": label,
         "shape_type": shape_type,
         "track_attributes": {str(k): str(v) for k, v in (track_attrs or {}).items()},
         "shape_attributes": {str(k): str(v) for k, v in (shape_attrs or {}).items()},
     }
+    if annotation_profile_id is not None:
+        metadata["annotation_profile_id"] = annotation_profile_id
+    return metadata
 
 
 def _source():
@@ -432,7 +436,7 @@ def _validate_context(record, stream_id, timestamps, width, height):
 
 def build_canonical_record(parsed, *, record_context, stream_id,
                            frame_timestamps_s, image_width_px, image_height_px,
-                           participant_id_by_track=None):
+                           participant_id_by_track=None, annotation_profile_id=None):
     """Convert parser output into canonical observations and events for one stream.
 
     record_context supplies dataset, acquisition session, video stream, serve
@@ -441,6 +445,21 @@ def build_canonical_record(parsed, *, record_context, stream_id,
     timestamps or an explicitly declared timing derivation.
     """
     record = deepcopy(record_context)
+    player_tracks = parsed.get("player_tracks", {})
+    if player_tracks:
+        if not annotation_profile_id:
+            raise ValueError(
+                "annotation_profile_id is required when exporting player skeleton tracks"
+            )
+        profiles = record.get("annotation_profiles", [])
+        matches = [
+            profile for profile in profiles
+            if profile.get("profile_id") == annotation_profile_id
+        ]
+        if len(matches) != 1:
+            raise ValueError(
+                "annotation_profile_id must resolve to exactly one record_context.annotation_profiles entry"
+            )
     _map_contact_serve_context(record, parsed)
     timestamps = [float(value) for value in frame_timestamps_s]
     width, height = image_width_px, image_height_px
@@ -466,7 +485,7 @@ def build_canonical_record(parsed, *, record_context, stream_id,
 
     _map_frame_tags_to_phases(record, parsed, stream_id, timestamps, timestamp, participants)
 
-    def append_point_track(track, category, label):
+    def append_point_track(track, category, label, profile_id=None):
         track_id = str(track["track_id"])
         attrs = _track_attributes(track)
         for name, coordinates in track.get("keypoints", {}).items():
@@ -486,13 +505,19 @@ def build_canonical_record(parsed, *, record_context, stream_id,
                     object_id=object_id, category=category, track_id=track_id,
                     participant_id=participants.get(track_id), keypoint_name=name,
                     geometry=_point_geometry(xy, width, height), visibility=visibility,
-                    source_metadata=_source_metadata(source_format, label, "skeleton", attrs, shape_attrs),
+                    source_metadata=_source_metadata(
+                        source_format, label, "skeleton", attrs, shape_attrs,
+                        annotation_profile_id=profile_id,
+                    ),
                 ))
 
     for track in parsed.get("player_tracks", {}).values():
         for name in track.get("keypoints", {}):
             category = "hand_keypoint" if name.endswith(("_index", "_thumb")) else "body_keypoint"
-            append_point_track(track, category, track.get("label", "P_player_skeleton"))
+            append_point_track(
+                track, category, track.get("label", "P_player_skeleton"),
+                profile_id=annotation_profile_id,
+            )
 
     for track in parsed.get("racket_tracks", {}).values():
         append_point_track(track, "racket_part", track.get("label", "R_racket_skeleton"))
