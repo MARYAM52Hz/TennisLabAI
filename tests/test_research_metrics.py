@@ -112,6 +112,36 @@ class ResearchMetricValidationTests(unittest.TestCase):
         self.run["environment"]["code_commit"] = self.result["computation"]["code_commit"]
         self.assertTrue(any("uncertainty method" in e for e in self.validate()))
 
+    def test_rejects_non_finite_computed_metric_value(self):
+        self.result["status"] = "computed"
+        self.result["result"].update({
+            "value": float("nan"), "valid_count": 1200,
+            "excluded_count": 0, "not_evaluated_count": 0,
+        })
+        self.result["uncertainty"].update({
+            "method": "bootstrap", "confidence_level": 0.95,
+            "lower": 1.0, "upper": 2.0,
+        })
+        self.run["status"] = "completed"
+        self.trial["status"] = "completed"
+        self.run["environment"]["code_commit"] = self.result["computation"]["code_commit"]
+        self.assertTrue(any("finite numeric value" in e for e in self.validate()))
+
+    def test_rejects_non_finite_confidence_interval_bounds(self):
+        self.result["status"] = "computed"
+        self.result["result"].update({
+            "value": 1.5, "valid_count": 1200,
+            "excluded_count": 0, "not_evaluated_count": 0,
+        })
+        self.result["uncertainty"].update({
+            "method": "bootstrap", "confidence_level": 0.95,
+            "lower": float("-inf"), "upper": 2.0,
+        })
+        self.run["status"] = "completed"
+        self.trial["status"] = "completed"
+        self.run["environment"]["code_commit"] = self.result["computation"]["code_commit"]
+        self.assertTrue(any("finite numeric lower" in e for e in self.validate()))
+
     def test_rejects_result_from_different_split(self):
         self.result["split_manifest_id"] = "OTHER-SPLIT"
         self.assertTrue(any("Split Manifest" in e for e in self.validate()))
