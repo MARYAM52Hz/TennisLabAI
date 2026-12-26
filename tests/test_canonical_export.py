@@ -4,7 +4,20 @@ import unittest
 
 import numpy as np
 
-from serve_reel.code.common.canonical_export import build_canonical_record
+from serve_reel.code.common.canonical_export import build_canonical_record as _build_canonical_record
+
+PROFILE_REF = {
+    "profile_id": "tennislabai_cvat_player_33_v1",
+    "version": "1.0.0",
+    "source_config_ref": "cvat/project/labels.json",
+    "source_config_blob_sha1": "bc3f5d3f6c2e44046fdc2a541c50e169eda51083",
+    "source_commit": "f260cd25bd6ce99dc35ac26b5b0e7e5e3d280828",
+}
+
+
+def build_canonical_record(*args, **kwargs):
+    kwargs.setdefault("annotation_profile_id", PROFILE_REF["profile_id"])
+    return _build_canonical_record(*args, **kwargs)
 
 
 CONTEXT = {
@@ -31,6 +44,7 @@ CONTEXT = {
         "record_created_by": "test", "record_created_at": "2026-01-01T00:00:00Z",
         "history": []
     },
+    "annotation_profiles": [PROFILE_REF],
     "annotations": [],
     "events": [],
     "phases": []
@@ -93,6 +107,23 @@ PARSED = {
 
 
 class CanonicalExportTests(unittest.TestCase):
+    def test_requires_explicit_player_annotation_profile(self):
+        with self.assertRaisesRegex(ValueError, "annotation_profile_id is required"):
+            _build_canonical_record(
+                PARSED, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+            )
+
+    def test_rejects_unregistered_player_annotation_profile(self):
+        with self.assertRaisesRegex(ValueError, "exactly one"):
+            _build_canonical_record(
+                PARSED, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+                annotation_profile_id="unregistered-profile",
+            )
+
     def test_exports_observations_without_fabricating_missing_points(self):
         context = copy.deepcopy(CONTEXT)
         result = build_canonical_record(
