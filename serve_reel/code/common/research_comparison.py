@@ -259,6 +259,16 @@ def pair_comparison_observations(*, comparison, observation_records_by_arm):
         return {"status": "invalid", "errors": ["comparison must be a Comparison artifact"],
                 "comparisons": []}
     pairing = comparison.get("pairing", {})
+    failed_policy = pairing.get("failed_prediction_policy")
+    if failed_policy != "retain_missing_and_report":
+        return {
+            "status": "invalid",
+            "errors": [
+                "failed_prediction_policy is not implemented: %s; supported policy is retain_missing_and_report"
+                % failed_policy
+            ],
+            "comparisons": [],
+        }
     arms = comparison.get("arms", [])
     key_fields = pairing.get("key_fields", [])
     if not isinstance(key_fields, list) or not key_fields:
