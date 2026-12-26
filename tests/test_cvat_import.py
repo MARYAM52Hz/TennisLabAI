@@ -72,7 +72,7 @@ class CVATImportBuilderTests(unittest.TestCase):
 
     def test_git_blob_sha1_matches_git_object_format(self):
         expected = hashlib.sha1(
-            b"blob " + str(len(CONFIG)).encode("ascii") + b"\\0" + CONFIG
+            b"blob " + str(len(CONFIG)).encode("ascii") + b"\0" + CONFIG
         ).hexdigest()
         self.assertEqual(git_blob_sha1(CONFIG), expected)
 
@@ -150,7 +150,7 @@ class CVATImportBuilderTests(unittest.TestCase):
 
     def test_rejects_windows_path_in_export_filename(self):
         with self.assertRaisesRegex(ValueError, "basename"):
-            self.build(export_filename=r"C:\\private\\serve.xml")
+            self.build(export_filename=r"C:\private\serve.xml")
 
     def test_rejects_boolean_profile_point_count(self):
         profile = copy.deepcopy(PROFILE_22)
