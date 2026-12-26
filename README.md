@@ -1,55 +1,159 @@
-# TennisLabAI
+🎾 TennisLabAI
 
-**Evidence-grounded research framework for tennis video understanding and athlete-specific performance intelligence.**
+A Multimodal AI Framework for Markerless Tennis Biomechanics
 
-TennisLabAI develops from a bounded tennis-serve video-analysis application toward a modular, scientifically defensible research framework. The initial research scope is the tennis serve, with side and back views and both fixed and moving camera conditions represented in the data model.
+Bridging Computer Vision, Wearable IMUs, Musculoskeletal Simulation, and Artificial Intelligence for Explainable Sports Biomechanics.
 
-The long-term objectives are:
+Overview
 
-- **Tennis Video Understanding:** represent players, body pose, hands, racket, ball, court geometry, serve phases, and events from video.
-- **Tennis Performance Intelligence:** interpret validated observations in biomechanical and athlete-specific context, develop testable technique hypotheses, and support coach-led decisions.
+TennisLabAI is an open scientific research framework for multimodal human motion analysis in tennis.
 
-These are research objectives, not claims that every capability is implemented or validated.
+The project integrates:
 
-## Start here
+Markerless Motion Capture
+Wearable IMU Sensors
+Musculoskeletal Simulation (OpenSim)
+Machine Learning
+Sensor Fusion
+Explainable AI
 
-- [System Architecture](docs/architecture.md) — target architecture, module boundaries, scientific principles, workflow execution, model lifecycle, and repository responsibilities.
-- [Project Roadmap](docs/roadmap.md) — dependency-aware research and engineering sequence with exit evidence.
-- [Documentation index](docs/README.md) — research, governance, and application documentation.
-- [Serve Reel](serve_reel/README.md) — bounded executable application and its actual input, calibration, and output limitations.
+to build a reproducible pipeline for biomechanics research beyond traditional motion capture laboratories.
 
-## Acquisition principles
+Unlike conventional biomechanics workflows that rely exclusively on laboratory equipment, TennisLabAI investigates how low-cost RGB cameras can be combined with wearable sensors to achieve reliable biomechanical measurements in real-world environments.
 
-TennisLabAI preserves two acquisition tracks:
+Research Vision
 
-- **Field:** ordinary player-submitted RGB video. Expensive cameras, multiple views, IMUs, and laboratory instruments are not prerequisites.
-- **Controlled Laboratory:** team-recorded video and optional reference streams when instruments, calibration, synchronization, permissions, and uncertainty are documented.
+The long-term vision of TennisLabAI is to establish an open scientific ecosystem for multimodal sports biomechanics.
 
-Both tracks use shared versioned data contracts while retaining separate provenance and validity domains. IMU, EMG, force plates, high-speed cameras, and instrumented rackets are not assumed to be available.
+The framework aims to bridge laboratory-grade sensing with modern computer vision, enabling accurate, reproducible, and explainable movement analysis for:
 
-## Repository ecosystem
+Researchers
+Sports Scientists
+Coaches
+Clinicians
+Athletes
 
-The companion [TennisLabAI Annotation Protocol](https://github.com/MARYAM52Hz/TennisLabAI-Annotation-Protocol) owns annotation semantics, CVAT mappings, and versioned canonical research-record contracts. This repository consumes pinned Protocol versions and implements application, workflow, model, and analysis capabilities.
+Although tennis serves as the primary case study, the framework is designed to generalize to other sports and human movement analysis applications.
 
-## Scientific and engineering principles
+Research Questions
 
-- Preserve raw recordings and original annotations; derived data is versioned.
-- Distinguish observations, estimates, derived/model-implied values, interpolation, predictions, and human corrections.
-- Treat uncertainty, calibration, provenance, and task-specific eligibility as first-class.
-- Evaluate models by task and supported domain; for pose, report joint/view/condition performance rather than one aggregate score.
-- Preserve disagreement and allow abstention when evidence is insufficient.
-- Protect test data and require reproducible, independently reviewable evaluation.
-- Keep operational agent autonomy separate from scientific approval and release authority.
-- Do not equate unusual movement with a technique error or make unsupported clinical claims.
+This project investigates several key scientific questions.
 
-## Current implementation boundary
+Can markerless computer vision estimate biomechanical variables with accuracy comparable to laboratory-grade IMU systems?
+How can multimodal sensor fusion improve robustness and reliability?
+Which biomechanical variables are most informative for performance assessment and injury prevention?
+Can musculoskeletal simulation improve the interpretability of computer vision measurements?
+How can explainable AI support personalized coaching?
+Research Ecosystem
 
-The merged repository contains the bounded **Serve Reel** application and supporting research documentation. Its executable assumptions and limitations are documented in [the Serve Reel guide](serve_reel/README.md).
+TennisLabAI is part of a larger research ecosystem.
 
-The broader research architecture—including general field-video understanding, complete workflow orchestration, model registry and lifecycle, adaptive model serving, multimodal fusion, full biomechanics, and athlete-specific coaching—is developed incrementally. A design, schema, draft pull request, or passing isolated test does not establish an end-to-end validated capability.
+                     TennisLabAI Ecosystem
 
-Implementation status must be supported by merged code, relevant tests, exact data/schema/model versions, benchmark evidence, and a declared supported scope. Open pull requests and unmerged branches are pending work, not released features.
+                 ┌────────────────────────────┐
+                 │      TennisLabAI           │
+                 │  AI + Biomechanics Engine  │
+                 └──────────────┬─────────────┘
+                                │
+                                │ consumes
+                                ▼
+      ┌────────────────────────────────────────────┐
+      │ TennisLabAI Annotation Protocol            │
+      │ Human-in-the-Loop Gold Standard Annotation │
+      └────────────────────────────────────────────┘
+                                │
+                                │ generates
+                                ▼
+              Gold Standard Biomechanics Dataset
+Pipeline
+Athlete
 
-## Development
+│
 
-The project prioritizes small, reproducible capabilities with explicit contracts, independent validation, failure/abstention behaviour, and human scientific oversight. See the [roadmap](docs/roadmap.md) before treating an architectural target as an implementation task.
+├── RGB Camera
+
+├── Wearable IMU
+
+│
+
+▼
+
+Synchronization
+
+▼
+
+Pose Estimation
+
+▼
+
+Sensor Fusion
+
+▼
+
+OpenSim
+
+▼
+
+Machine Learning
+
+▼
+
+Performance Assessment
+
+▼
+
+Injury Risk Prediction
+Repository Structure
+src/
+├── pose_estimation/
+├── imu/
+├── opensim/
+├── fusion/
+├── ml/
+├── evaluation/
+└── visualization/
+Related Repository
+TennisLabAI Annotation Protocol
+
+The annotation methodology used in this project is documented separately.
+
+It defines:
+
+Annotation Taxonomy
+CVAT Skeleton Specification
+Human-in-the-Loop Workflow
+IMU Validation
+Gold Standard Dataset Schema
+
+The resulting annotations are consumed by TennisLabAI for training, evaluation, and biomechanical analysis.
+
+Current Status
+
+Current development focuses on:
+
+Repository architecture
+Experimental design
+Annotation framework integration
+Dataset protocol development
+Sensor synchronization
+OpenSim integration
+
+Implementation is being added incrementally.
+
+Long-Term Goal
+
+Develop an open scientific platform for multimodal biomechanics that supports reproducible research and can be extended beyond tennis to general human movement analysis.
+
+
+Serve Reel Module (serve_reel/)
+
+A working, tested one-command pipeline that turns a single phone video of a tennis serve plus CVAT labels into an analysis reel (3D reconstruction, joint-angle scorecard against the literature, posture charts, serve-type check) with an explicit reliability grade (A-D) for every reported number.
+
+Highlights
+
+Two camera setups: behind the baseline (scale from court points) and at the side (scale from player height)
+Single-camera 3D lift with constant bone lengths, ballistic ball fit (gravity as an independent scale check)
+Optional posture charts (--charts) and a reliability/QC system (qc.json, qc.md)
+Specification of video standards, label properties, scale calibration with and without labels, and handling of human labelling error
+
+Start here: serve_reel/README.md. Standards and calibration: docs/serve_reel/INPUT_STANDARDS_AND_CALIBRATION.md. Pipeline, data formats, decisions, extension recipes: docs/serve_reel/.
