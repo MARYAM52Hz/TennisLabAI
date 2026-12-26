@@ -64,7 +64,7 @@ class CVATImportBuilderTests(unittest.TestCase):
             "sublabels": [{"name": name, "type": "points"}
                           for name in reversed(PROFILE["keypoint_names"])],
         }], sort_keys=True, separators=(",", ":")).encode("utf-8")
-        with self.assertRaisesRegex(ValueError, "does not exactly match"):
+        with self.assertRaisesRegex(ValueError, "ordered CVAT player keypoints"):
             self.build(
                 task_config_snapshot_bytes=changed_config,
                 registered_config_snapshot_bytes=changed_config,
