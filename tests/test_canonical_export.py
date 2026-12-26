@@ -26,11 +26,38 @@ PROFILE_REF = {
 }
 
 
+CVAT_IMPORT_MANIFEST = {
+    "manifest_schema_version": "1.0.0",
+    "manifest_id": "synthetic-cvat-import-0001",
+    "created_at": "2026-01-01T12:00:00Z",
+    "source_system": "CVAT",
+    "cvat_instance_ref": "example-instance-not-real",
+    "project_id": 101,
+    "task_id": 202,
+    "annotation_export": {
+        "format": "CVAT for video 1.1", "sha256": "a" * 64,
+        "retrieved_at": "2026-01-01T11:55:00Z"
+    },
+    "task_configuration": {
+        "retrieval_method": "cvat_api_task", "sha256": "b" * 64,
+        "retrieved_at": "2026-01-01T11:54:00Z",
+        "normalization_version": "cvat-task-config-normalizer/1.0.0"
+    },
+    "annotation_profile": {
+        "profile_id": PROFILE_REF["profile_id"], "version": PROFILE_REF["version"],
+        "registered_config_blob_sha1": PROFILE_REF["source_config_blob_sha1"],
+        "task_config_match": "normalized_equivalent"
+    },
+    "importer": {
+        "name": "tennislabai-cvat-importer", "version": "0.1.0",
+        "source_commit": "f260cd25bd6ce99dc35ac26b5b0e7e5e3d280828"
+    }
+}
+
+
 def build_canonical_record(*args, **kwargs):
     kwargs.setdefault("annotation_profile_id", PROFILE_REF["profile_id"])
-    kwargs.setdefault(
-        "annotation_profile_config_blob_sha1", PROFILE_REF["source_config_blob_sha1"]
-    )
+    kwargs.setdefault("cvat_import_manifest", CVAT_IMPORT_MANIFEST)
     return _build_canonical_record(*args, **kwargs)
 
 
@@ -136,7 +163,49 @@ class CanonicalExportTests(unittest.TestCase):
                 frame_timestamps_s=[0.0, 0.033, 0.08],
                 image_width_px=100, image_height_px=80,
                 annotation_profile_id=PROFILE_REF["profile_id"],
-                annotation_profile_config_blob_sha1="0" * 40,
+                cvat_import_manifest={
+                    **CVAT_IMPORT_MANIFEST,
+                    "annotation_profile": {
+                        **CVAT_IMPORT_MANIFEST["annotation_profile"],
+                        "registered_config_blob_sha1": "0" * 40,
+                    },
+                },
+            )
+
+    def test_requires_verified_cvat_import_manifest(self):
+        manifest = copy.deepcopy(CVAT_IMPORT_MANIFEST)
+        manifest["annotation_profile"]["task_config_match"] = "unverified"
+        with self.assertRaisesRegex(ValueError, "has not been verified"):
+            _build_canonical_record(
+                PARSED, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+                annotation_profile_id=PROFILE_REF["profile_id"],
+                cvat_import_manifest=manifest,
+            )
+
+    def test_rejects_manifest_task_id_missing(self):
+        manifest = copy.deepcopy(CVAT_IMPORT_MANIFEST)
+        del manifest["task_id"]
+        with self.assertRaisesRegex(ValueError, "task_id"):
+            _build_canonical_record(
+                PARSED, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+                annotation_profile_id=PROFILE_REF["profile_id"],
+                cvat_import_manifest=manifest,
+            )
+
+    def test_rejects_manifest_profile_version_mismatch(self):
+        manifest = copy.deepcopy(CVAT_IMPORT_MANIFEST)
+        manifest["annotation_profile"]["version"] = "legacy-22"
+        with self.assertRaisesRegex(ValueError, "version does not match"):
+            _build_canonical_record(
+                PARSED, record_context=CONTEXT, stream_id="video-side-001",
+                frame_timestamps_s=[0.0, 0.033, 0.08],
+                image_width_px=100, image_height_px=80,
+                annotation_profile_id=PROFILE_REF["profile_id"],
+                cvat_import_manifest=manifest,
             )
 
     def test_rejects_keypoint_name_outside_registered_profile(self):
