@@ -72,6 +72,27 @@ def _validate_profile(profile):
         raise ValueError("registered profile requires a Git blob SHA-1 fingerprint")
 
 
+
+def _extract_player_keypoint_names(config, label_name):
+    """Read ordered sublabel names from a CVAT skeleton label definition."""
+    labels = config.get("labels") if isinstance(config, dict) else config
+    if not isinstance(labels, list):
+        raise ValueError("CVAT config snapshot must contain a labels array")
+    matches = [item for item in labels if isinstance(item, dict) and item.get("name") == label_name]
+    if len(matches) != 1:
+        raise ValueError("CVAT config must contain exactly one %s label" % label_name)
+    label = matches[0]
+    if label.get("type") != "skeleton":
+        raise ValueError("%s must be a CVAT skeleton label" % label_name)
+    sublabels = label.get("sublabels")
+    if not isinstance(sublabels, list):
+        raise ValueError("%s must define ordered skeleton sublabels" % label_name)
+    names = [item.get("name") for item in sublabels if isinstance(item, dict)]
+    if len(names) != len(sublabels):
+        raise ValueError("CVAT skeleton sublabels must be objects with names")
+    return names
+
+
 def build_cvat_import_manifest(
     *,
     project_id: int,
@@ -120,6 +141,14 @@ def build_cvat_import_manifest(
     if actual_config != expected_config:
         raise ValueError(
             "retrieved CVAT task configuration does not exactly match the registered profile snapshot"
+        )
+    expected_keypoints = registered_profile["keypoint_names"]
+    actual_keypoints = _extract_player_keypoint_names(
+        actual_config, registered_profile.get("cvat_label_name", "P_player_skeleton")
+    )
+    if actual_keypoints != expected_keypoints:
+        raise ValueError(
+            "ordered CVAT player keypoints do not exactly match the registered annotation profile"
         )
 
     if export_filename is not None:
