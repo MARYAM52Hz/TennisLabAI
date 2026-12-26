@@ -409,3 +409,6 @@ TennisLabAI consumes a pinned Protocol schema/version and implements adapters ag
 
 A schema-valid record is structurally valid, not automatically a qualified reference, scientifically valid measurement, or approved dataset.
 
+
+
+Implementation detail for execution governance is maintained in [Workflow Execution](workflow_execution.md); model and experiment governance is maintained in [Model Lifecycle](model_lifecycle.md). These documents inherit the same target-architecture status and must not be interpreted as evidence of implemented runtime capabilities.
