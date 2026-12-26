@@ -434,10 +434,66 @@ def _validate_context(record, stream_id, timestamps, width, height):
         previous = value
 
 
+
+def _validate_cvat_import_manifest(manifest, profile):
+    """Require a traceable, profile-matched CVAT import manifest.
+
+    This validates manifest structure and internal linkage only. The importer
+    remains responsible for retrieving the real CVAT task configuration and
+    verifying its normalized equivalence before declaring that match.
+    """
+    if not isinstance(manifest, dict):
+        raise ValueError("cvat_import_manifest is required for player skeleton export")
+    required = (
+        "manifest_schema_version", "manifest_id", "source_system",
+        "cvat_instance_ref", "project_id", "task_id", "annotation_export",
+        "task_configuration", "annotation_profile", "importer",
+    )
+    missing = [key for key in required if key not in manifest]
+    if missing:
+        raise ValueError("CVAT import manifest is missing required fields: " + ", ".join(missing))
+    if manifest["manifest_schema_version"] != "1.0.0" or manifest["source_system"] != "CVAT":
+        raise ValueError("Unsupported CVAT import manifest version or source system")
+    for key in ("project_id", "task_id"):
+        value = manifest[key]
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError("CVAT import manifest %s must be a positive integer" % key)
+    if not isinstance(manifest["cvat_instance_ref"], str) or not manifest["cvat_instance_ref"].strip():
+        raise ValueError("CVAT import manifest requires a non-empty cvat_instance_ref")
+
+    export = manifest["annotation_export"]
+    config = manifest["task_configuration"]
+    binding = manifest["annotation_profile"]
+    importer = manifest["importer"]
+    for section, field in ((export, "sha256"), (config, "sha256")):
+        digest = section.get(field) if isinstance(section, dict) else None
+        if not isinstance(digest, str) or len(digest) != 64 or any(
+            char not in "0123456789abcdefABCDEF" for char in digest
+        ):
+            raise ValueError("CVAT import manifest requires valid SHA-256 checksums")
+    if export.get("format") != "CVAT for video 1.1":
+        raise ValueError("Unsupported CVAT annotation export format")
+    if binding.get("profile_id") != profile.get("profile_id"):
+        raise ValueError("CVAT import manifest annotation profile ID does not match the record profile")
+    if binding.get("version") != profile.get("version"):
+        raise ValueError("CVAT import manifest annotation profile version does not match the record profile")
+    if binding.get("registered_config_blob_sha1") != profile.get("source_config_blob_sha1"):
+        raise ValueError("CVAT import manifest registered config fingerprint does not match the record profile")
+    if binding.get("task_config_match") not in ("exact_content", "normalized_equivalent"):
+        raise ValueError("CVAT task configuration has not been verified against the registered profile")
+    if not isinstance(importer.get("name"), str) or not importer["name"].strip():
+        raise ValueError("CVAT import manifest requires importer identity")
+    commit = importer.get("source_commit")
+    if not isinstance(commit, str) or len(commit) != 40 or any(
+        char not in "0123456789abcdefABCDEF" for char in commit
+    ):
+        raise ValueError("CVAT import manifest requires a valid importer source commit")
+
+
 def build_canonical_record(parsed, *, record_context, stream_id,
                            frame_timestamps_s, image_width_px, image_height_px,
                            participant_id_by_track=None, annotation_profile_id=None,
-                           annotation_profile_config_blob_sha1=None):
+                           cvat_import_manifest=None):
     """Convert parser output into canonical observations and events for one stream.
 
     record_context supplies dataset, acquisition session, video stream, serve
@@ -463,14 +519,7 @@ def build_canonical_record(parsed, *, record_context, stream_id,
             )
         profile = matches[0]
         registered_blob = profile.get("source_config_blob_sha1")
-        if not annotation_profile_config_blob_sha1:
-            raise ValueError(
-                "annotation_profile_config_blob_sha1 is required for player skeleton export"
-            )
-        if annotation_profile_config_blob_sha1 != registered_blob:
-            raise ValueError(
-                "CVAT configuration blob SHA-1 does not match the registered annotation profile"
-            )
+        _validate_cvat_import_manifest(cvat_import_manifest, profile)
         profile_names = profile.get("keypoint_names")
         profile_count = profile.get("point_count")
         if (not isinstance(profile_names, list) or not profile_names
