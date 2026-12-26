@@ -19,8 +19,10 @@ def _shape_attributes(shape):
 def _point_values(shape):
     raw = shape.get("points", "")
     values = [float(v) for v in raw.split(",") if v.strip()]
-    if len(values) < 2:
-        raise ValueError("CVAT point must contain at least x,y coordinates")
+    if len(values) != 2:
+        raise ValueError("CVAT skeleton point must contain exactly x,y coordinates")
+    if not all(np.isfinite(value) for value in values):
+        raise ValueError("CVAT point coordinates must be finite")
     outside = shape.get("outside", "0") == "1"
     occluded = shape.get("occluded", "0") == "1"
     visibility = "outside" if outside else ("occluded" if occluded else "visible")
@@ -104,11 +106,21 @@ def parse_cvat_xml(xml_path, total_frames):
         if label == "P_player_skeleton":
             player = {"track_id": track_id, "label": label, "attributes": attrs,
                       "keypoints": {}, "visibility": {}, "occlusion_flags": {},
-                      "shape_attributes": {}}
+                      "shape_attributes": {}, "keypoint_order_by_frame": {}}
+            seen_skeleton_frames = set()
             for skeleton in track.findall("skeleton"):
                 frame = int(skeleton.get("frame"))
+                if frame in seen_skeleton_frames:
+                    raise ValueError("Duplicate player skeleton shape for frame %d in track %s" % (frame, track_id))
+                seen_skeleton_frames.add(frame)
+                frame_point_names = []
                 for point in skeleton.findall("points"):
                     name = point.get("label", "")
+                    if not name:
+                        raise ValueError("Player skeleton point is missing its label in track %s frame %d" % (track_id, frame))
+                    if name in frame_point_names:
+                        raise ValueError("Duplicate player skeleton point %r in track %s frame %d" % (name, track_id, frame))
+                    frame_point_names.append(name)
                     values, visibility, outside, occluded = _point_values(point)
                     if frame < 0 or frame >= total_frames:
                         raise ValueError("CVAT frame %d outside [0, %d)" % (frame, total_frames))
@@ -118,6 +130,7 @@ def parse_cvat_xml(xml_path, total_frames):
                         "outside": outside, "occluded": occluded
                     }
                     player["shape_attributes"].setdefault(name, {})[frame] = _shape_attributes(point)
+                    player["keypoint_order_by_frame"][frame] = frame_point_names.copy()
                     if first_player:
                         _write_point(out["skel"], out["skel_status"], name,
                                      frame, point, total_frames)
