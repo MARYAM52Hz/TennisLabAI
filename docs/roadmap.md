@@ -348,3 +348,48 @@ For every roadmap update, record:
 - Blocking dependencies and next acceptance criterion.
 
 Do not mark a phase complete because documentation was written, a schema was added, or isolated unit tests passed. Completion requires the phase's stated exit evidence.
+
+
+## 11. Cross-cutting engineering foundations
+
+The following capabilities support multiple research phases. They are architectural workstreams, not claims that a production runtime already exists.
+
+### 11.1 Workflow execution foundation
+
+Define versioned workflow contracts, DAG validation, dependency resolution, task readiness, resource-aware scheduling, partial execution, durable state, idempotency, checkpoint/recovery, and audit traces. Human approval gates must pause only the affected dependency branches where possible.
+
+### 11.2 Model and experiment lifecycle
+
+Establish Model Definition/Version, immutable model artifacts, Experiment, Training Run, Evaluation Run, Validation Record, Release Record, and Deployment as separate entities. Pin exact code, weights, dataset snapshot, split, annotation, schema, preprocessing, configuration, environment, and policy versions.
+
+### 11.3 Inference and adaptive routing
+
+Specify model serving separately from model registration and workflow scheduling. Route by validated task/domain scope and calibrated evidence; support specialist models, per-joint selection, fusion, and abstention. Detailed runtime design follows the workflow and model-lifecycle contracts.
+
+### 11.4 Human authority and autonomy boundaries
+
+Operational autonomy (scheduling and executing pre-approved tasks) is distinct from scientific authority (qualifying references, approving conclusions, releasing datasets, or deploying models). Agents may propose and execute within bounded permissions; they cannot waive scientific gates or approve their own outputs.
+
+## 12. Repository alignment snapshot
+
+This snapshot records the repository state inspected on 2026-12-26 and must be refreshed when the branches change.
+
+- TennisLabAI `main` contains the research-framework architecture and roadmap merged in commit `ccc6c525843bdabe3fe5caa825775b9b1226fc9d`.
+- TennisLabAI PR #2 remains an open Draft concerning canonical-record/CVAT integration and associated research assessment and experiment/evaluation code. Its contents are not part of `main` until merged.
+- TennisLabAI-Annotation-Protocol PR #1 remains an open Draft containing the canonical research-record and expanded research/evaluation contracts. Its contents are not part of that repository's `main` until merged.
+- The two draft PRs must be reviewed together for exact schema pins, compatibility, and implementation-status claims. Do not duplicate their contracts in a new parallel schema.
+- The current Serve Reel application remains a bounded executable path; its supported assumptions must not be generalized to the entire research framework.
+
+## 13. Revised implementation sequence
+
+1. Reconcile and review the open cross-repository canonical-record PRs, including schema compatibility and implementation claims.
+2. Establish the Protocol repository as the authoritative owner of annotation and canonical-record contracts, with exact version pins in TennisLabAI.
+3. Audit the merged Serve Reel implementation against the target research architecture and retain its bounded scope.
+4. Implement the smallest persistent artifact/run and provenance foundation needed by the first end-to-end research workflow.
+5. Implement a minimal Workflow Engine slice: definition/version, DAG validation, task state, dependency resolution, durable execution, and traceability.
+6. Establish the Model Registry and reproducible Experiment/Training/Evaluation records before expanding model training.
+7. Implement one independently testable perception capability and its benchmark before broad model serving or adaptive routing.
+8. Add inference serving and adaptive routing only after model contracts, validation scope, and runtime resource requirements are established.
+9. Expand to calibration, multimodal, biomechanics, and athlete-specific intelligence only when their evidence gates are met.
+
+No phase is complete because a design document or schema exists. Each exit decision requires implementation evidence, tests, validation results, supported scope, and known limitations.
