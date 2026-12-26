@@ -6,14 +6,14 @@ This guide distinguishes the **current research annotation template** from the *
 
 Export CVAT tasks as **CVAT for video 1.1**. Preserve the original video and the exported XML/ZIP together.
 
-The current Protocol template is documented in:
+The checked-in 33-point Protocol repository template is documented in:
 - `TennisLabAI-Annotation-Protocol/cvat/project/labels.json`
 - `TennisLabAI-Annotation-Protocol/docs/cvat_mapping.md`
 
-Current template inventory:
+Checked-in repository-template inventory (not the user's current operational Web UI profile):
 | Label | CVAT type | Current structure / purpose |
 |---|---|---|
-| `P_player_skeleton` | skeleton | 33 keypoints: 18 body/foot/spine points, 11 face points, and 4 hand points |
+| `P_player_skeleton` | skeleton | 33 keypoints: 18 body/foot/spine points, 11 face points, and 4 hand points (repository template only) |
 | `R_racket_skeleton` | skeleton | 10 racket landmarks |
 | `R_racket_face` | ellipse | Racket/string-bed face geometry |
 | `B_ball` | ellipse | Ball extent on visible frames; multiple tracks may exist |
@@ -34,9 +34,9 @@ The loss-aware parser now preserves root-level frame tags, including frame, labe
 
 ### Important: legacy exports are not all the same version
 
-The checked-in example exports in `serve_reel/examples/` include a **22-point player skeleton** (18 body/foot/spine points plus 4 hand points). They predate or differ from the current 33-point Protocol template, which additionally contains 11 face points.
+The checked-in example exports in `serve_reel/examples/` include a **22-point player skeleton** (18 body/foot/spine points plus 4 hand points). This ordered 22-point structure is also the user's currently confirmed operational CVAT Web UI profile, preserved as `cvat/project/labels.webui.operational.22.v1.json` in the Protocol repository. The Protocol repository separately retains a 33-point repository template with 11 additional facial points.
 
-Do not silently treat 22-point and 33-point annotations as identical. Preserve the source template/version with each task/export. Missing face landmarks in a 22-point export mean “not part of that template”, not “occluded” and not “outside”.
+Do not silently treat 22-point and 33-point annotations as identical. Preserve the exact source profile/version and configuration fingerprint with each task/export. Missing face landmarks in a 22-point export mean “not part of that profile”, not “occluded” and not “outside”.
 
 ## Annotation rules
 
