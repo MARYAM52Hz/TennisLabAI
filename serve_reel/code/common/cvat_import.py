@@ -117,6 +117,7 @@ def build_cvat_import_manifest(
     cvat_instance_ref: str,
     annotation_export_bytes: bytes,
     task_config_snapshot_bytes: bytes,
+    task_config_retrieval_method: str,
     registered_config_snapshot_bytes: bytes,
     registered_profile: dict,
     importer_name: str,
@@ -129,6 +130,7 @@ def build_cvat_import_manifest(
     job_ids=None,
     source_media_bytes=None,
     environment_ref=None,
+    task_config_artifact_ref=None,
     manifest_id=None,
 ):
     """Build a manifest only when the retrieved task config exactly matches its profile.
@@ -142,6 +144,14 @@ def build_cvat_import_manifest(
             raise ValueError("%s must be a positive integer" % name)
     if not isinstance(cvat_instance_ref, str) or not cvat_instance_ref.strip():
         raise ValueError("cvat_instance_ref must be non-empty")
+    if task_config_retrieval_method not in (
+        "cvat_api_task", "cvat_project_backup", "cvat_api_project"
+    ):
+        raise ValueError("task_config_retrieval_method must identify a supported CVAT retrieval source")
+    if task_config_artifact_ref is not None and (
+        not isinstance(task_config_artifact_ref, str) or not task_config_artifact_ref.strip()
+    ):
+        raise ValueError("task_config_artifact_ref must be a non-empty reference or None")
     if not isinstance(importer_name, str) or not importer_name.strip():
         raise ValueError("importer_name must be non-empty")
     if not isinstance(importer_version, str) or not importer_version.strip():
@@ -217,11 +227,11 @@ def build_cvat_import_manifest(
             "filename": export_filename,
         },
         "task_configuration": {
-            "retrieval_method": "cvat_api_task",
+            "retrieval_method": task_config_retrieval_method,
             "sha256": sha256_bytes(task_config_snapshot_bytes),
             "retrieved_at": now,
             "normalization_version": "cvat-task-config-snapshot/1.0.0",
-            "artifact_ref": None,
+            "artifact_ref": task_config_artifact_ref,
         },
         "annotation_profile": {
             "profile_id": registered_profile["profile_id"],
