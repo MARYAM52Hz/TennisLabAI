@@ -34,6 +34,8 @@ The alternative is two-sided by default. A directional alternative must be presp
 
 Holm family-wise error control and Benjamini-Hochberg false-discovery-rate adjustment are implemented. The Comparison Protocol must define the hypothesis family. Null p-values remain null and are not included in adjustment.
 
+**Current limitation:** the executable engine currently adjusts every non-null p-value emitted by one computation call (overall plus all declared one-dimensional strata) as a single family. The Protocol's `family_definition` is free text and is not parsed or checked against machine-readable hypothesis IDs. Therefore, a written family definition is not proof that the computed family matches a pre-registered family. Treat multiplicity-controlled subgroup output as exploratory until a versioned hypothesis-family manifest and membership validation are implemented.
+
 
 ## Stratified comparison (EM-02D-04)
 
