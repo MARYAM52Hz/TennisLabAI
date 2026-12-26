@@ -46,8 +46,8 @@ def _json_object(payload: bytes, field_name: str):
         value = json.loads(payload.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("%s must be valid UTF-8 JSON bytes" % field_name) from exc
-    if not isinstance(value, dict):
-        raise ValueError("%s must decode to a JSON object" % field_name)
+    if not isinstance(value, (dict, list)):
+        raise ValueError("%s must decode to a JSON object or array" % field_name)
     return value
 
 
