@@ -26,6 +26,18 @@ PROFILE_REF = {
 }
 
 
+KEYPOINTS_22 = PROFILE_REF["keypoint_names"][:18] + PROFILE_REF["keypoint_names"][-4:]
+PROFILE_REF_22 = {
+    "profile_id": "tennislabai_cvat_player_22_operational_v1",
+    "version": "1.0.0",
+    "source_config_ref": "cvat/project/labels.webui.operational.22.v1.json",
+    "source_config_blob_sha1": "449308093d6be8308c7edbc7f8cf9c1f411fc730",
+    "source_commit": "4a21ec4b573b235d63c629177e792f5d6ea7a071",
+    "point_count": 22,
+    "keypoint_names": KEYPOINTS_22,
+}
+
+
 CVAT_IMPORT_MANIFEST = {
     "manifest_schema_version": "1.0.0",
     "manifest_id": "synthetic-cvat-import-0001",
@@ -148,6 +160,32 @@ PARSED = {
 
 
 class CanonicalExportTests(unittest.TestCase):
+    def test_exports_with_user_confirmed_22_point_profile(self):
+        context = copy.deepcopy(CONTEXT)
+        context["annotation_profiles"] = [PROFILE_REF_22]
+        manifest = copy.deepcopy(CVAT_IMPORT_MANIFEST)
+        manifest["annotation_profile"] = {
+            "profile_id": PROFILE_REF_22["profile_id"],
+            "version": PROFILE_REF_22["version"],
+            "registered_config_blob_sha1": PROFILE_REF_22["source_config_blob_sha1"],
+            "task_config_match": "normalized_equivalent",
+        }
+        record = _build_canonical_record(
+            PARSED, record_context=context, stream_id="video-side-001",
+            frame_timestamps_s=[0.0, 0.033, 0.08],
+            image_width_px=100, image_height_px=80,
+            annotation_profile_id=PROFILE_REF_22["profile_id"],
+            cvat_import_manifest=manifest,
+        )
+        self.assertIn(
+            "tennislabai_cvat_player_22_operational_v1",
+            {p["profile_id"] for p in context["annotation_profiles"]},
+        )
+        self.assertTrue(any(
+            item.get("keypoint_name") == "right_elbow"
+            for item in record["annotations"]
+        ))
+
     def test_requires_explicit_player_annotation_profile(self):
         with self.assertRaisesRegex(ValueError, "annotation_profile_id is required"):
             _build_canonical_record(
