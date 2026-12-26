@@ -182,7 +182,7 @@ class CanonicalExportTests(unittest.TestCase):
             {p["profile_id"] for p in context["annotation_profiles"]},
         )
         self.assertTrue(any(
-            item.get("keypoint_name") == "right_elbow"
+            item.get("object", {}).get("keypoint_name") == "right_elbow"
             for item in record["annotations"]
         ))
 
