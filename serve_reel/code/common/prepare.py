@@ -76,15 +76,33 @@ def detect_hand(lab, tc_c):
 def transform_labels(lab, W, k=1.0, mirror=False):
     """canonical coordinates: scale every label by k (long side -> 1280 px) and optionally mirror horizontally (x -> W - x, left/right names swapped, ellipse rotation negated)"""
     X = (lambda x: (W - x) * k) if mirror else (lambda x: x * k); nm = swap_lr if mirror else (lambda n: n)
-    def arr(a):
-        a = np.asarray(a, float); z = (a == 0).all(axis=1, keepdims=True); o = np.c_[X(a[:, 0]), a[:, 1] * k]; return np.where(z, 0.0, o)
+    def arr(a, status=None):
+        a = np.asarray(a, float)
+        # Visibility distinguishes a valid (0, 0) point from an unannotated point.
+        missing = (np.asarray(status, dtype=object) == 'not_annotated')[:, None] if status is not None else (a == 0).all(axis=1, keepdims=True)
+        transformed = np.c_[X(a[:, 0]), a[:, 1] * k]
+        return np.where(missing, 0.0, transformed)
     out = dict(lab)
-    out['skel'] = {nm(n): arr(a) for n, a in lab['skel'].items()}
-    out['rack'] = {n: arr(a) for n, a in lab['rack'].items()}
+    out['skel'] = {nm(n): arr(a, lab.get('skel_status', {}).get(n)) for n, a in lab['skel'].items()}
+    out['rack'] = {n: arr(a, lab.get('rack_status', {}).get(n)) for n, a in lab['rack'].items()}
+    out['skel_status'] = {nm(n): v.copy() for n, v in lab.get('skel_status', {}).items()}
+    out['rack_status'] = {n: v.copy() for n, v in lab.get('rack_status', {}).items()}
+    out['court_status'] = {nm(n): v for n, v in lab.get('court_status', {}).items()}
     out['court'] = {nm(n): np.array([X(v[0]), v[1] * k]) for n, v in lab['court'].items()}
     out['ball'] = {f: (X(b[0]), b[1] * k, b[2] * k, b[3] * k) + tuple(b[4:]) for f, b in lab['ball'].items()}
     out['face'] = {f: (X(e[0]), e[1] * k, e[2] * k, e[3] * k, ((-e[4]) % 360.0) if mirror else e[4]) for f, e in lab['face'].items()}
     out['contacts'] = [(l, f, [X(p[0]), p[1] * k] + list(p[2:])) for l, f, p in lab['contacts']]
+    # Ball-centre labels are a distinct CVAT point stream; transform them too.
+    out['ballc'] = {f: np.array([X(v[0]), v[1] * k], dtype=float) for f, v in lab.get('ballc', {}).items()}
+    # Per-track collections retain source-image coordinates; legacy arrays above
+    # are the working-resolution/mirrored coordinates consumed by this pipeline.
+    out['source_coordinate_space'] = 'original_image_px'
+    out['legacy_coordinate_space'] = 'working_image_px'
+    out['legacy_transform'] = {
+        'source_width_px': int(W), 'scale': float(k),
+        'horizontal_mirror': bool(mirror),
+        'target_width_px': int(round(W * k / 2.0) * 2),
+    }
     return out
 
 def release_detect(sk_lw, ball, tc0, view):
@@ -131,6 +149,16 @@ def prepare(job, video, labels, view, name, height=1.80, overrides=None, hand='a
     os.makedirs(os.path.dirname(jc['labels_pkl']), exist_ok=True); json.dump(jc, open(os.path.join(job, 'job.json'), 'w'))
     env = dict(os.environ, REEL_JOB=job); sh([py, '-I', os.path.join(kit, 'code', 'common', 'parse.py')], env=env)
     lab = pickle.load(open(jc['labels_pkl'], 'rb'))
+    player_track_count = len(lab.get('player_tracks', {}))
+    if player_track_count > 1:
+        sys.exit('ERROR: this serve_reel analysis path currently supports one player track. '
+                 'The CVAT parser preserves all player tracks, but multi-player selection '
+                 'must be resolved explicitly before analysis; export a single-server track for now.')
+    racket_track_count = len(lab.get('racket_tracks', {}))
+    if racket_track_count > 1:
+        sys.exit('ERROR: this serve_reel analysis path currently supports one racket track. '
+                 'The CVAT parser preserves all racket tracks, but racket/player association '
+                 'must be resolved explicitly before analysis.')
     ctc = [c for c in lab['contacts'] if c[0] == 'B_contact_racket']
     if len(ctc) != 1: sys.exit('ERROR: need exactly one B_contact_racket point (the racket-ball contact frame); found %d' % len(ctc))
     tc_c = ctc[0][1]

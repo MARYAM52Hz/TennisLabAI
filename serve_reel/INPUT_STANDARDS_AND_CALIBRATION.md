@@ -1,7 +1,7 @@
 # استانداردهای ورودی، لیبل، کالیبراسیون مقیاس و سیستم اعتماد
 # Input standards, labels, scale calibration and the reliability (trust) system
 
-> English summary at the end of each part. Everything here matches the code in this kit (`reel.py`, `code/common/qc.py`, `code/back/nl/calib.py`, `code/side/sw/prep.py`).
+> English summaries appear at the end of each part. This document describes the **legacy serve-reel analysis kit** and its tested assumptions; it is not the complete research annotation protocol. The current 33-point CVAT template and research-data contract are documented in the TennisLabAI-Annotation-Protocol repository. Features not supported by this legacy kit may still be annotated and retained in CVAT.
 > Numbers quoted as "measured" come from the two test clips (IMG_7125 back view, IMG_7122 side view).
 
 ---
@@ -21,12 +21,14 @@
 
 ## 1. استاندارد فیلم ورودی / Input video standard
 
-### 1.1 قواعد مشترک (هر دو نما)
+### 1.1 قواعد مشترک برای ورودی pipeline قدیمی (هر دو نما)
+
+> این محدودیت‌ها مربوط به مسیر تحلیل فعلی هستند. برای مجموعه‌داده‌ی پژوهشی گسترده‌تر، ویدئوی دوربین متحرک نیز قابل نگهداری و annotation است، اما باید به‌عنوان moving-camera ثبت شود و تا زمان پیاده‌سازی کالیبراسیون زمانی، وارد تحلیل مبتنی بر دوربین ثابت نشود.
 
 | مورد | الزامی (MUST) | توصیه (SHOULD) | ممنوع (NEVER) |
 |---|---|---|---|
 | تعداد سرو در کلیپ | **یک سرو**، از کمی قبل از شروع حرکت تا بعد از فرود پا | حدود ۳ ثانیه قبل از تماس تا ۱٫۵ ثانیه بعد از آن | چند سرو یا استراحت بین سروها در یک کلیپ (کلیپ را ببُرید *قبل* از لیبل‌زدن) |
-| دوربین | **ثابت** روی سه‌پایه یا تکیه‌گاه؛ بدون پن، تیلت یا تغییر زوم | سه‌پایه با تراز؛ دوربین اصلی (۱×) گوشی | دست‌گرفته با لرزش، زوم دیجیتال حین فیلم، حالت Cinematic/Action-stabilization، لنز اولترا‌واید (اعوجاج مدل نمی‌شود) |
+| دوربین | برای **pipeline قدیمی فعلی** دوربین ثابت روی سه‌پایه یا تکیه‌گاه؛ بدون پن، تیلت یا تغییر زوم | برای ثبت پژوهشی، حالت دوربین (ثابت/متحرک)، زوم و حرکت باید در metadata ثبت شود | ویدیوی متحرک را بدون کالیبراسیون زمانی/فریمی وارد مسیر کالیبراسیون ثابت نکنید |
 | کادر | کل بدن + راکت در بالاترین نقطه + **اوج پرتاب توپ** + مسیر توپ تا لحظه‌ی تماس همیشه داخل کادر | بازیکن حداقل **۳۰٪ ارتفاع کادر** (شاخص `V_size`؛ اندازه‌گیری شده: نمای پشت ۱۹٪ ← امتیاز ۴۰، نمای کنار ۲۹٪ ← ۹۶) | قطع‌شدن سر/راکت/توپ در لبه‌ی کادر |
 | رزولوشن | حداقل ۷۲۰ در ضلع کوتاه | ۱۰۸۰p (شاخص `V_res`) | ویدیوی دوباره‌فشرده‌شده‌ی واتساپ/اینستاگرام (بلوکی؛ لیبل‌زدن را خراب می‌کند) |
 | نرخ فریم | ۳۰ fps | **۶۰ fps یا بیشتر** (شاخص `V_fps`: ۲۰ fps ← ۵۰، ۳۰ ← ۱۰۰) | تایم‌لپس |
@@ -60,7 +62,7 @@
 - **اعتماد پایین در ریل:** اعداد با اعتماد «پایین» در ریل حذف نمی‌شوند؛ `reel.py` پس از مرحله‌ی `qc` هشدار می‌دهد و باید `qc.md` را پیش از انتشار بخوانید.
 - **فریم‌ریت:** ۳۰ fps و اسلوموشن تکراری (نمونه) تست شده؛ ۶۰/۱۲۰/۲۴۰ fps واقعی تست نشده ولی از `pts` واقعی استفاده می‌شود.
 
-**English summary.** One serve per clip; fixed camera (tripod), 1× lens, no zoom/stabilisation; whole body + racket top + toss apex always in frame; player ≥ 30 % of frame height; ≥ 720 p; 60 fps or more (30 minimum); fast shutter; never edit/re-encode the video after labelling. Back view: behind the baseline, court lines visible. Side view: level camera at 90° to the hitting direction, player height supplied with `--height`. Left-handers are auto-detected and mirrored (`--hand`); any resolution is normalised to a 1280 px long side; rotation metadata is honoured; landscape footage: tested with synthetic variants, the player is too small and the pose can be wrong (warning, `V_orient`, `V_size`, low trust); low-trust numbers stay in the reel, so `reel.py` prints a warning and you should read `qc.md`.
+**English summary.** The legacy analysis kit is currently validated primarily for one-serve clips from a fixed camera, with its documented view-specific assumptions. This is a limitation of that analysis path, not a restriction on the broader research dataset: moving-camera recordings may be retained and annotated, but require camera-state metadata and temporal calibration that the legacy path does not yet implement. Preserve the original video and do not edit/re-encode it after annotation.
 
 ---
 
@@ -70,7 +72,7 @@
 
 | Track (label) | شکل | الزامات |
 |---|---|---|
-| `P_player_skeleton` | اسکلت ۲۲ نقطه‌ای | روی **هر فریم** بازه‌ی تحلیل (از ≈ ۱٫۲ s قبل از رهاسازی توپ تا ۱۸ فریم بعد از تماس). ترتیب و نام نقاط ثابت. چپ/راست = **چپ و راست آناتومیک بازیکن**، نه چپ و راست تصویر. |
+| `P_player_skeleton` | در قالب فعلی Protocol اسکلت ۳۳ نقطه‌ای (۱۸ نقطه‌ی بدن/پا/ستون فقرات، ۱۱ نقطه‌ی صورت، ۴ نقطه‌ی دست)؛ نمونه‌های قدیمی این مخزن ۲۲ نقطه دارند | در بازه‌ی تحلیل. ترتیب و نام نقاط باید مطابق نسخه‌ی template باشد. چپ/راست = **چپ و راست آناتومیک بازیکن**، نه چپ و راست تصویر. نقاطی که در نسخه‌ی قدیمی وجود نداشته‌اند، missing یا occluded محسوب نمی‌شوند. |
 | `R_racket_skeleton` | اسکلت ۱۰ نقطه‌ای | روی هر فریم؛ `handle_top`/`butt_cap` و `tip` دقیق باشند (طول راکت از آن‌ها محاسبه می‌شود). |
 | `R_racket_face` | بیضی | روی هر فریم دیده‌شدنی؛ مرکز = مرکز سیم‌ها. |
 | `B_ball` | بیضی | روی هر فریمی که توپ دیده می‌شود، از رهاسازی تا پایان مسیر؛ مرکز دقیق بیضی ≤ ۱ شعاع از مرکز توپ؛ فقط وقتی `outside=1` که توپ واقعاً از کادر خارج شده. می‌توانید چند track توپ داشته باشید؛ کیت track را که در فریم تماس به نقطه‌ی تماس نزدیک‌تر است انتخاب می‌کند. |
@@ -82,7 +84,7 @@
 
 1. **دقت هدف:** خطای کلیک ≤ ۰٫۵–۱٪ قد بازیکن در تصویر (حدود ۲–۴ پیکسل در ویدیوی ۷۲۰×۱۲۸۰ و بازیکن ۲۰–۳۰٪ کادر). نقاط زمین ≤ ۳ پیکسل: با بزرگ‌نمایی ۳۰۰–۴۰۰٪.
 2. **کیفریم‌ها:** در فاز سریع (از پایین‌ترین نقطه‌ی راکت تا بعد از تماس) هر ۱ تا ۳ فریم؛ بقیه‌ی زمان‌ها هر ۴ تا ۶ فریم؛ بعد درون‌یابی CVAT را با بازبینی حرکتی (پخش فریم‌به‌فریم) ببینید.
-3. **occluded در برابر outside:** نقطه‌ی پنهان‌شده ولی قابل‌حدس را `occluded=1` بگذارید و **حدس بزنید** (موقعیت بدهید). `outside=1` فقط وقتی بدن واقعاً بیرون کادر است. نقطه‌ی بدون موقعیت (صفر) = لیبل‌نخورده (`L_skel`، بحرانی اگر > ۱۰٪).
+3. **occluded در برابر outside و unannotated:** برای نقطه‌ی قابل مشاهده، مختصات مشاهده‌شده را ثبت کنید. اگر مفصل پوشیده است، فقط وقتی مختصات قابل دفاعی از فریم‌های مجاور/هندسه‌ی بدن دارید، موقعیت تقریبی را ثبت و `occluded=1` کنید؛ این مختصات را مشاهده‌ی مستقیم تلقی نکنید. اگر مکان قابل اتکا نیست، مختصات ساختگی ندهید؛ نقطه را unannotated بگذارید و برای بازبینی علامت بزنید. `outside=1` فقط وقتی نقطه واقعاً خارج کادر است. نبودن یک landmark در نسخه‌ی قدیمی template به معنی occluded یا outside نیست.
 4. **ثبات تعریف:** مفصل = مرکز مفصل نه لبه‌ی لباس؛ هر روز، هر لیبلر، یک تعریف. اگر دو نفر لیبل می‌زنند، اول ۵ فریم مشترک را مقایسه کنید.
 5. **بدون ویرایش ویدیو بعد از لیبل.** شماره‌ی فریم‌های XML باید با ویدیو یکی باشد.
 6. نمای کنار: لیبل زمین لازم نیست.
@@ -98,7 +100,7 @@
 | نقطه‌ی زمین اشتباه یا بیرون از تصویر | خطای بازتاب بزرگ (نمونه: ۵۷–۱۰۷ پیکسل برای ۴ نقطه‌ی خط پایه‌ی نزدیک) | `C_court_err`, `C_court_rej` (نام نقطه فهرست می‌شود) | کیت خودکار حذفشان می‌کند؛ دوباره بزنید یا خالی بگذارید |
 | فراموش‌کردن لیبل بعضی فریم‌ها | صفرهای مختصات | `L_skel`, `L_rack`, `L_ball` | تکمیل |
 
-**English summary.** CVAT video 1.1. Every frame of the analysed window needs all 22 skeleton + 10 racket points and the racket-face ellipse; the ball ellipse on every visible frame; exactly **one** `B_contact_racket` (first string touch); `B_contact_ground` for each bounce; back view only: 20 named court points on frame 0 (16 for the fit, 4 net-post points as validation). Anatomical left/right. Guess occluded points, use `outside` only when really outside. Never edit the video after labelling.
+**English summary.** The current Protocol template has 33 player keypoints; checked-in legacy examples use 22. The racket has 10 landmarks, the court has 20 named landmarks (16 court-line points plus 4 net-region points), and ball/contact labels are separate. Preserve template version and do not conflate absent template landmarks with occlusion. Estimate occluded locations only when defensible, mark them occluded, and otherwise leave them unannotated for review. The legacy back-view calibration uses frame 0 only for a static camera.
 
 ---
 
