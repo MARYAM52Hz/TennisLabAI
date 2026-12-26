@@ -23,11 +23,13 @@ PROFILE = {
         "left_index", "left_thumb", "right_index", "right_thumb",
     ],
 }
-CONFIG = json.dumps([{
-    "name": "P_player_skeleton",
-    "type": "skeleton",
-    "sublabels": [{"name": name, "type": "points"} for name in PROFILE["keypoint_names"]]],
-]}], sort_keys=True, separators=(",", ":")).encode("utf-8")
+CONFIG = json.dumps([
+    {
+        "name": "P_player_skeleton",
+        "type": "skeleton",
+        "sublabels": [{"name": name, "type": "points"} for name in PROFILE["keypoint_names"]],
+    }
+], sort_keys=True, separators=(",", ":")).encode("utf-8")
 PROFILE["source_config_blob_sha1"] = git_blob_sha1(CONFIG)
 XML = b'<?xml version="1.0"?><annotations><version>1.1</version></annotations>'
 COMMIT = "f260cd25bd6ce99dc35ac26b5b0e7e5e3d280828"
