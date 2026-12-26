@@ -380,6 +380,22 @@ def compute_comparison_statistics(*, comparison, pairing_result, n_resamples=200
         return {"status": "invalid",
                 "errors": ["statistical method is not implemented: %s" % method],
                 "results": []}
+    estimand = plan.get("estimand")
+    aggregation_unit = plan.get("aggregation_unit")
+    expected_aggregation = {
+        "typical_participant": "participant",
+        "typical_serve": "serve",
+        "typical_keypoint_observation": "keypoint_observation",
+    }.get(estimand)
+    if expected_aggregation is None:
+        return {"status": "invalid",
+                "errors": ["estimand is not implemented: %s" % estimand],
+                "results": []}
+    if aggregation_unit != expected_aggregation:
+        return {"status": "invalid",
+                "errors": ["aggregation_unit %s is incompatible with estimand %s; expected %s"
+                           % (aggregation_unit, estimand, expected_aggregation)],
+                "results": []}
     effect_definition = plan.get("effect_definition")
     if effect_definition not in ("candidate_minus_reference", "reference_minus_candidate"):
         return {"status": "invalid",
