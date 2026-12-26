@@ -407,30 +407,19 @@ def validate_benchmark_bundle(*, comparison, metric, baselines_by_ref,
     if not split_ok or not leakage_ok or not partition_ok:
         errors.append("Split integrity or leakage validation failed")
 
-    participant_ids_by_partition = {}
-    for split_id in split_ids:
-        split = (split_manifests_by_id or {}).get(split_id, {})
-        for part in split.get("partitions", []):
-            ids = participant_ids_by_partition.setdefault(part.get("partition_id"), set())
-            for record_id in part.get("record_ids", []):
-                group_keys = records.get(record_id, {}).get("group_keys", {})
-                participant = group_keys.get("participant_id")
-                if participant is not None:
-                    ids.add(participant)
-    train_test_overlap = len(
-        participant_ids_by_partition.get("train", set())
-        & participant_ids_by_partition.get("test", set())
-    )
+    # Evaluate participant separation independently within each Split Manifest.
+    # In k-fold CV a participant may be in train in one fold and test in another;
+    # only overlap inside the same fold is leakage.
     declared_overlap = sample_design.get("train_test_overlap_count")
     declared_disjoint = sample_design.get("participant_disjoint")
-    if declared_overlap != train_test_overlap:
-        errors.append("Declared train/test participant overlap count does not match Snapshot/Split")
     participant_disjoint_ok = (
-        train_test_overlap == 0 and declared_overlap == 0
+        participant_overlap_total == 0
+        and declared_overlap == participant_overlap_total
         and declared_disjoint is True
-        and all("participant_id" in (split_manifests_by_id or {}).get(sid, {}).get("grouping_keys", [])
-                for sid in split_ids)
+        and participant_grouping_ok
     )
+    if declared_overlap != participant_overlap_total:
+        errors.append("Declared train/test participant overlap count does not match fold-local Snapshot/Split checks")
     participant_leakage_ok = leakage_ok and participant_disjoint_ok
     _check(checks, "participant_leakage",
            "passed" if participant_leakage_ok else "failed",
