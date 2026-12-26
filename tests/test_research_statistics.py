@@ -170,6 +170,7 @@ class ComparisonStatisticsIntegrationTests(unittest.TestCase):
         result = compute_comparison_statistics(
             comparison={"analysis_plan": {
                 "estimand": "typical_participant",
+                "aggregation_unit": "participant",
                 "statistical_method": "descriptive_only",
                 "resampling_unit": "participant",
                 "effect_definition": "ratio_candidate_to_reference",
